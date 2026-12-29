@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
 permissions:
-  contents: read
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -59,3 +59,10 @@ jobs:
           name: wild-survival-fpx-apk
           path: build/*.apk
           if-no-files-found: error
+      - name: Publicar link direto do APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v0.5-${{ github.run_number }}" build/wild-survival-fpx.apk \
+            --title "WILD SURVIVAL FPX 0.5 (teste ${{ github.run_number }})" \
+            --notes "APK de teste para Android 64 bits." --latest
