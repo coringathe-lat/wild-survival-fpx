@@ -550,7 +550,15 @@ func _landmarks() -> void:
 			_log(Vector3(0.25, 0.27, 5.0), c + Vector3(2.5, y, 0), wood)
 		_log(Vector3(1.6, 0.27, 0.25), c + Vector3(-1.7, y, 2.5), wood)
 		_log(Vector3(1.6, 0.27, 0.25), c + Vector3(1.7, y, 2.5), wood)
-	_solid_box(Vector3(3.2, 0.15, 5.6), c + Vector3(-1.3, 3.2, 0), wood)
+	for side: float in [-1.0, 1.0]:
+		var roof := MeshInstance3D.new()
+		var slab := BoxMesh.new()
+		slab.size = Vector3(3.3, 0.16, 5.8)
+		roof.mesh = slab
+		roof.material_override = wood
+		roof.position = c + Vector3(side * 1.4, 3.5, 0)
+		roof.rotation.z = -side * 0.55
+		add_child(roof)
 	_solid_box(Vector3(1.8, 0.75, 0.9), c + Vector3(-1.2, 0.4, -1.6), wood, 0.2)
 	# caverna: paredes e teto de pedra com entrada voltada para +Z
 	var k := Vector3(CAVE.x, height(CAVE.x, CAVE.y), CAVE.y)
@@ -593,12 +601,17 @@ func _waterfall() -> void:
 	for i in 10:
 		var side := -1.0 if i % 2 == 0 else 1.0
 		_boulder(base + Vector3(side * (3.5 + (i / 2) * 0.8), -0.5 + (i / 2) * 0.9, -1.5), 3.5, i)
-	for i in 3:
-		var sheet := _particles(Color(0.75, 0.86, 0.92, 0.5), 110, 1.0, 0.35, 0.5, false)
-		sheet.position = base + Vector3((i - 1) * 0.8, 5.0, -0.8)
-		sheet.direction = Vector3(0, 0, 1)
-		sheet.gravity = Vector3(0, -10.0, 0)
-		add_child(sheet)
+	var sheet := MeshInstance3D.new()
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(3.2, 5.4)
+	quad.orientation = PlaneMesh.FACE_Z
+	quad.subdivide_depth = 12
+	sheet.mesh = quad
+	var water := ShaderMaterial.new()
+	water.shader = load("res://shaders/waterfall.gdshader")
+	sheet.material_override = water
+	sheet.position = base + Vector3(0, 2.5, -0.95)
+	add_child(sheet)
 	var mist := _particles(Color(0.85, 0.9, 0.95, 0.2), 50, 2.0, 1.0, 0.8, false)
 	mist.position = base + Vector3(0, 0.3, 0.3)
 	add_child(mist)

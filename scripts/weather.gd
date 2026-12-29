@@ -18,6 +18,7 @@ var timer := 90.0
 var chuva := 0.0
 var nuvem := 0.0
 var flash := 0.0
+var thunder_in := 0.0
 var sun := DirectionalLight3D.new()
 var env := Environment.new()
 var sky := ProceduralSkyMaterial.new()
@@ -85,6 +86,7 @@ func tick(delta: float, focus: Vector3, world: World, sfx: Sfx) -> void:
 	sun.rotation = Vector3(-absf(sin(angle)) * 1.2 - 0.15, angle * 0.5, 0)
 	if estado == 6 and randf() < delta * 0.12:
 		flash = 1.0
+		thunder_in = randf_range(0.6, 2.5)
 	flash = maxf(flash - delta * 5.0, 0.0)
 	sun.light_energy = (0.45 if moon else 1.0 * day) * (1.0 - nuvem * 0.7) + flash * 3.0
 	var warm := Color(1.0, 0.62, 0.35).lerp(Color(1.0, 0.95, 0.88), clampf(sin(angle) * 2.0, 0.0, 1.0))
@@ -107,4 +109,11 @@ func tick(delta: float, focus: Vector3, world: World, sfx: Sfx) -> void:
 	world.terrain_mat.set_shader_parameter("wetness", chuva)
 	world.foliage_mat.set_shader_parameter("wind", float(s.vento))
 	sfx.rain.volume_db = linear_to_db(maxf(chuva * 0.5, 0.001))
+	# o trovão chega depois do clarão
+	if thunder_in > 0.0:
+		thunder_in -= delta
+		if thunder_in <= 0.0:
+			sfx.thunder.pitch_scale = randf_range(0.6, 1.0)
+			sfx.thunder.play()
+	sfx.night.volume_db = linear_to_db(maxf((1.0 - day) * (1.0 - chuva) * 0.25, 0.001))
 	sfx.wind.volume_db = linear_to_db(0.08 + float(s.vento) * 0.15)

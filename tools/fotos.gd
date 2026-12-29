@@ -10,7 +10,7 @@ func _ready() -> void:
 	await _shot("00_menu")
 	main.quality = 2
 	main._start(false)
-	await _view("capa", Vector2(22, 36), 0.12, 17.2, 0)
+	await _view("capa", Vector2(-13, -30), 0.3, 9.5, 0)
 	main.hud.visible = false
 	main.player.hands.visible = false
 	await _shot("capa", 5)

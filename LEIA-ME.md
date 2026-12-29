@@ -1,4 +1,4 @@
-# WILD SURVIVAL FPX (versão 0.7)
+# WILD SURVIVAL FPX (versão 0.8)
 
 ## Gerar o APK (grátis, pelo GitHub)
 1. Crie um repositório no github.com (pode ser privado).
@@ -25,6 +25,10 @@ visual e noite corrigidos. O workflow "Fotos do jogo" guarda capturas das cenas 
 ## Novidades da 0.7
 Minimapa GPS (toque no MAPA para marcar destino), terceira pessoa (CÂMERA), nível e dias,
 ferimento por queda e bandagem, armadilha e carne, tela inicial nova.
+
+## Novidades da 0.8
+Música no menu, grilos à noite, trovão, sons de coleta, fabricação e comida; cachoeira nova,
+telhado da cabana e paisagem na tela inicial.
 
 ## Controles
 No computador: WASD anda, setas olham, E ação, espaço pula, Tab mochila, Enter constrói, R gira, Esc pausa.

@@ -30,6 +30,7 @@ var player: Player
 var weather: Weather
 var hud: Hud
 var sfx: Sfx
+var music := AudioStreamPlayer.new()
 var stats: Survival
 var inv: Inventory
 var animals: Animals
@@ -51,6 +52,9 @@ func _ready() -> void:
 	sensitivity = clampf(float(cfg.get("sensibilidade", 1.0)), 0.5, 2.0)
 	_apply_volume()
 	add_child(menu)
+	music.stream = Sfx.music_stream()
+	music.volume_db = -14.0
+	add_child(music)
 	print("WILD SURVIVAL FPX ", ProjectSettings.get_setting("application/config/version"))
 	if "--autostart" in OS.get_cmdline_user_args():
 		_start(false)
@@ -144,6 +148,8 @@ func _item(box: VBoxContainer, text: String, callback: Callable) -> Button:
 	return b
 
 func _main_menu() -> void:
+	if not music.playing:
+		music.play()
 	var box := _screen("WILD SURVIVAL FPX")
 	_item(box, "NOVO JOGO", func() -> void: _start(false))
 	var cont := _item(box, "CONTINUAR", func() -> void: _start(true))
@@ -174,7 +180,7 @@ func _save_config() -> void:
 	_write(CONFIG, {"qualidade": quality, "volume": volume, "sensibilidade": sensitivity})
 
 func _apply_volume() -> void:
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume * volume, 0.0001)))
 
 func _complete(id: String) -> void:
 	if not done.has(id):
@@ -222,6 +228,7 @@ func _credits() -> void:
 	_item(box, "VOLTAR", _main_menu)
 
 func _start(load_save: bool) -> void:
+	music.stop()
 	for c in menu.get_children():
 		c.queue_free()
 	var q: Dictionary = QUALITY[quality]
@@ -459,6 +466,8 @@ func _gather() -> void:
 				msg = "+2 frutas, +1 fibra"
 		player.hands.swing()
 		player.avatar.act()
+		sfx.pickup.pitch_scale = randf_range(0.9, 1.15)
+		sfx.pickup.play()
 		player.kick = 0.035
 		_gain(3)
 		var extra := {"arvore": "madeira", "pedra": "pedra", "galho": "galho", "arbusto": "fruta", "cogumelo": "cogumelo"}
@@ -539,6 +548,8 @@ func _use(id: String) -> void:
 		inv.add("carne_assada")
 		hud.say("Carne assada")
 	elif inv.remove(id):
+		sfx.bite.pitch_scale = randf_range(0.8, 1.2)
+		sfx.bite.play()
 		player.avatar.act()
 		player.hands.consume(Items.DATA[id].cor)
 		match id:
@@ -595,6 +606,7 @@ func _craft(index: int) -> void:
 	else:
 		inv.pay(r.custo)
 		inv.add(r.saida)
+		sfx.craft.play()
 		_gain(10)
 		player.avatar.act()
 		player.hands.build()
@@ -613,6 +625,7 @@ func _confirm_build() -> void:
 	building.add(building.ghost_type, building.ghost.position, building.ghost.rotation.y)
 	building.cancel()
 	hud.set_building(false)
+	sfx.craft.play()
 	_gain(20)
 	player.avatar.act()
 	player.hands.build()

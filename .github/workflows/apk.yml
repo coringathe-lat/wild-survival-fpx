@@ -63,6 +63,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.7-${{ github.run_number }}" build/wild-survival-fpx.apk \
-            --title "WILD SURVIVAL FPX 0.7 (teste ${{ github.run_number }})" \
+          gh release create "v0.8-${{ github.run_number }}" build/wild-survival-fpx.apk \
+            --title "WILD SURVIVAL FPX 0.8 (teste ${{ github.run_number }})" \
             --notes "APK de teste para Android 64 bits." --latest
