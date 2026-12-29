@@ -37,6 +37,7 @@ var building: Building
 var chest: Dictionary = {}
 var playing := false
 var paused := false
+var last_hour := 8.0
 var fishing := false
 var keys_moving := false
 var rain_timer := 0.0
@@ -93,25 +94,47 @@ func _screen(title: String) -> VBoxContainer:
 	bg.color = Color(0.015, 0.025, 0.018)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	menu.add_child(bg)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	menu.add_child(center)
+	if ResourceLoader.exists("res://textures/capa.png"):
+		var photo := TextureRect.new()
+		photo.texture = load("res://textures/capa.png")
+		photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		photo.set_anchors_preset(Control.PRESET_FULL_RECT)
+		menu.add_child(photo)
+		photo.pivot_offset = get_viewport().get_visible_rect().size / 2.0
+		var zoom := photo.create_tween().set_loops()
+		zoom.tween_property(photo, "scale", Vector2(1.12, 1.12), 14.0).set_trans(Tween.TRANS_SINE)
+		zoom.tween_property(photo, "scale", Vector2.ONE, 14.0).set_trans(Tween.TRANS_SINE)
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(0, 0.02, 0.01, 0.95))
+	gradient.set_color(1, Color(0, 0.02, 0.01, 0.0))
+	var fade := GradientTexture2D.new()
+	fade.gradient = gradient
+	var shade := TextureRect.new()
+	shade.texture = fade
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.anchor_right = 0.75
+	menu.add_child(shade)
 	var box := VBoxContainer.new()
-	box.custom_minimum_size.x = 520
+	box.anchor_bottom = 1.0
+	box.offset_left = 90
+	box.offset_right = 530
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 12)
-	center.add_child(box)
-	var logo := TextureRect.new()
-	logo.texture = load("res://icon.svg")
-	logo.custom_minimum_size = Vector2(0, 160)
-	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	box.add_child(logo)
+	menu.add_child(box)
 	var l := Label.new()
 	l.text = title
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 46)
-	l.add_theme_color_override("font_color", Hud.GREEN)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", 62 if title == "WILD SURVIVAL FPX" else 42)
+	l.add_theme_color_override("font_color", Color.WHITE)
+	l.add_theme_color_override("font_outline_color", Color(0.05, 0.2, 0.1))
+	l.add_theme_constant_override("outline_size", 12)
 	box.add_child(l)
+	var line := ColorRect.new()
+	line.color = Hud.GREEN
+	line.custom_minimum_size = Vector2(0, 4)
+	box.add_child(line)
 	return box
 
 func _item(box: VBoxContainer, text: String, callback: Callable) -> Button:
@@ -156,7 +179,14 @@ func _apply_volume() -> void:
 func _complete(id: String) -> void:
 	if not done.has(id):
 		done[id] = true
+		_gain(30)
 		hud.say("Objetivo concluído!")
+
+func _gain(points: int) -> void:
+	var before := stats.nivel()
+	stats.xp += points
+	if stats.nivel() > before:
+		hud.say("Nível %d! Mais chance de coleta extra." % stats.nivel())
 
 func _update_goals() -> void:
 	var p := Vector2(player.position.x, player.position.z)
@@ -222,6 +252,7 @@ func _start(load_save: bool) -> void:
 	hud = Hud.new()
 	game.add_child(hud)
 	hud.player = player
+	hud.minimap.setup(MapView.make_image(world), player)
 	player.sensitivity = sensitivity
 	hud.action.connect(_action)
 	hud.use_item.connect(_use)
@@ -233,6 +264,7 @@ func _start(load_save: bool) -> void:
 		_load()
 	else:
 		hud.say("Colete recursos. Ache água antes que a sede aperte.")
+	last_hour = weather.hora
 	playing = true
 
 func _physics_process(delta: float) -> void:
@@ -264,7 +296,19 @@ func _physics_process(delta: float) -> void:
 	if tool != str(player.hands.get_meta("tool", "")):
 		player.hands.set_meta("tool", tool)
 		player.hands.set_tool(tool)
+	building.tick(delta)
+	if weather.hora < last_hour:
+		stats.dia += 1
+		hud.say("Dia %d: você continua vivo" % stats.dia)
+	last_hour = weather.hora
+	if player.fall_damage > 0.0:
+		stats.saude = maxf(stats.saude - player.fall_damage, 0.0)
+		player.fall_damage = 0.0
+		stats.ferido = true
+		hud.say("Você se machucou na queda. Use uma bandagem.")
+	player.injured = stats.ferido
 	hud.refresh(stats, weather, delta)
+	hud.info.text = "Dia %d  Nível %d%s\n%s" % [stats.dia, stats.nivel(), "  FERIDO" if stats.ferido else "", hud.info.text]
 	_update_goals()
 	# descanso: agachado e parado recupera energia mais rápido
 	if player.crouch and player.move_input.length() < 0.1:
@@ -297,6 +341,8 @@ func _action(id: String) -> void:
 		"mapa":
 			paused = true
 			hud.show_map(world)
+		"camera":
+			player.third = not player.third
 		"mochila":
 			hud.show_backpack(inv)
 		"menu":
@@ -319,9 +365,18 @@ func _action(id: String) -> void:
 			_confirm_build()
 
 func _interact() -> void:
-	var s := building.nearest(player.position, ["cama", "barraca", "cabana", "bau"], 2.5)
+	var s := building.nearest(player.position, ["cama", "barraca", "cabana", "bau", "armadilha"], 2.5)
 	if s.is_empty():
 		_gather()
+	elif s.tipo == "armadilha":
+		if int(s.itens.get("carne", 0)) > 0:
+			s.itens["carne"] = 0
+			inv.add("carne")
+			_gain(15)
+			player.avatar.act()
+			hud.say("A armadilha pegou algo: +1 carne")
+		else:
+			hud.say("Armadilha armada. Volte mais tarde.")
 	elif s.tipo == "bau":
 		chest = s
 		hud.show_chest(inv, chest.itens)
@@ -403,7 +458,13 @@ func _gather() -> void:
 				inv.add("fibra")
 				msg = "+2 frutas, +1 fibra"
 		player.hands.swing()
+		player.avatar.act()
 		player.kick = 0.035
+		_gain(3)
+		var extra := {"arvore": "madeira", "pedra": "pedra", "galho": "galho", "arbusto": "fruta", "cogumelo": "cogumelo"}
+		if randf() < minf((stats.nivel() - 1) * 0.1, 0.5):
+			inv.add(extra[r.tipo])
+			msg += " (+1 bônus)"
 		var target := r.node as Node3D
 		var chip := Color(0.55, 0.38, 0.2) if r.tipo == "arvore" or r.tipo == "galho" else Color(0.5, 0.5, 0.48)
 		if r.tipo == "arbusto" or r.tipo == "cogumelo":
@@ -473,7 +534,12 @@ func _use(id: String) -> void:
 		inv.remove(id)
 		inv.add("peixe_assado")
 		hud.say("Peixe assado")
+	elif id == "carne" and world.near_fire(player.position):
+		inv.remove(id)
+		inv.add("carne_assada")
+		hud.say("Carne assada")
 	elif inv.remove(id):
+		player.avatar.act()
 		player.hands.consume(Items.DATA[id].cor)
 		match id:
 			"cogumelo":
@@ -484,6 +550,14 @@ func _use(id: String) -> void:
 				stats.saude = maxf(stats.saude - 8.0, 0.0)
 			"peixe_assado":
 				stats.fome = minf(stats.fome + 40.0, 100.0)
+			"carne":
+				stats.fome = minf(stats.fome + 12.0, 100.0)
+				stats.saude = maxf(stats.saude - 10.0, 0.0)
+			"carne_assada":
+				stats.fome = minf(stats.fome + 55.0, 100.0)
+			"bandagem":
+				stats.ferido = false
+				stats.saude = minf(stats.saude + 25.0, 100.0)
 			"cogumelo_assado":
 				stats.fome = minf(stats.fome + 25.0, 100.0)
 			"fruta":
@@ -521,6 +595,8 @@ func _craft(index: int) -> void:
 	else:
 		inv.pay(r.custo)
 		inv.add(r.saida)
+		_gain(10)
+		player.avatar.act()
 		player.hands.build()
 		hud.show_backpack(inv)
 
@@ -537,6 +613,8 @@ func _confirm_build() -> void:
 	building.add(building.ghost_type, building.ghost.position, building.ghost.rotation.y)
 	building.cancel()
 	hud.set_building(false)
+	_gain(20)
+	player.avatar.act()
 	player.hands.build()
 	sfx.step.pitch_scale = 0.4
 	sfx.step.play()

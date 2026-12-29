@@ -1,4 +1,4 @@
-# WILD SURVIVAL FPX (versão 0.6)
+# WILD SURVIVAL FPX (versão 0.7)
 
 ## Gerar o APK (grátis, pelo GitHub)
 1. Crie um repositório no github.com (pode ser privado).
@@ -21,6 +21,10 @@ de até 25 MB).
 ## Novidades da 0.6
 Pesca (fabrique a vara e toque AÇÃO perto da água, sem cantil vazio na mochila), botão MAPA,
 visual e noite corrigidos. O workflow "Fotos do jogo" guarda capturas das cenas no ramo `telas`.
+
+## Novidades da 0.7
+Minimapa GPS (toque no MAPA para marcar destino), terceira pessoa (CÂMERA), nível e dias,
+ferimento por queda e bandagem, armadilha e carne, tela inicial nova.
 
 ## Controles
 No computador: WASD anda, setas olham, E ação, espaço pula, Tab mochila, Enter constrói, R gira, Esc pausa.

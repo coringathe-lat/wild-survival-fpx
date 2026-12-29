@@ -7,6 +7,12 @@ var sede := 100.0
 var energia := 100.0
 var temperatura := 37.0
 var sono := 100.0
+var xp := 0
+var dia := 1
+var ferido := false
+
+func nivel() -> int:
+	return 1 + floori(xp / 100.0)
 
 func tick(delta: float, correndo: bool, chuva: float, noite: bool, perto_fogo: bool, na_agua: bool) -> void:
 	var esforco := 2.5 if correndo else 1.0
@@ -42,7 +48,7 @@ func tick(delta: float, correndo: bool, chuva: float, noite: bool, perto_fogo: b
 		saude = minf(saude + 0.3 * delta, 100.0)
 
 func to_dict() -> Dictionary:
-	return {"saude": saude, "fome": fome, "sede": sede, "energia": energia, "temperatura": temperatura, "sono": sono}
+	return {"saude": saude, "fome": fome, "sede": sede, "energia": energia, "temperatura": temperatura, "sono": sono, "xp": xp, "dia": dia, "ferido": ferido}
 
 func from_dict(d: Dictionary) -> void:
 	saude = float(d.get("saude", 100.0))
@@ -51,3 +57,6 @@ func from_dict(d: Dictionary) -> void:
 	energia = float(d.get("energia", 100.0))
 	temperatura = float(d.get("temperatura", 37.0))
 	sono = float(d.get("sono", 100.0))
+	xp = int(d.get("xp", 0))
+	dia = int(d.get("dia", 1))
+	ferido = bool(d.get("ferido", false))

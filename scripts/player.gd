@@ -12,6 +12,11 @@ var shape := CollisionShape3D.new()
 var step_pitch := 1.0
 var sensitivity := 1.0
 var kick := 0.0
+var avatar := Avatar.new()
+var third := false
+var injured := false
+var fall_damage := 0.0
+var fall_speed := 0.0
 var hands := Hands.new()
 
 func _ready() -> void:
@@ -28,6 +33,8 @@ func _ready() -> void:
 	add_child(camera)
 	camera.near = 0.05
 	camera.add_child(hands)
+	add_child(avatar)
+	avatar.visible = false
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.4
 
@@ -43,6 +50,8 @@ func move(delta: float, stats: Survival, sfx: Sfx) -> void:
 	var speed := 6.0 if running(stats) else 3.4
 	if crouch:
 		speed = 1.8
+	if injured:
+		speed *= 0.6
 	if in_water:
 		speed *= 0.55
 	var dir := global_transform.basis * Vector3(move_input.x, 0, move_input.y)
@@ -59,8 +68,17 @@ func move(delta: float, stats: Survival, sfx: Sfx) -> void:
 	jump_queued = false
 	kick = move_toward(kick, 0.0, delta * 0.12)
 	camera.v_offset = -kick
+	if not is_on_floor() and not swimming:
+		fall_speed = minf(velocity.y, fall_speed)
 	move_and_slide()
-	camera.position.y = lerpf(camera.position.y, 1.0 if crouch else 1.6, delta * 10.0)
+	if is_on_floor() or swimming:
+		if fall_speed < -9.0 and not swimming:
+			fall_damage = (-fall_speed - 9.0) * 7.0
+		fall_speed = 0.0
+	_place_camera(delta)
+	avatar.visible = third
+	hands.visible = not third
+	avatar.animate(delta, Vector2(velocity.x, velocity.z).length(), crouch, swimming, not is_on_floor())
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	hands.walk(delta, hspeed, swimming)
 	if is_on_floor() and hspeed > 0.8:
@@ -70,3 +88,19 @@ func move(delta: float, stats: Survival, sfx: Sfx) -> void:
 			step_time = 0.0
 			sfx.step.pitch_scale = (0.55 if in_water else step_pitch) * randf_range(0.9, 1.1)
 			sfx.step.play()
+
+# Primeira pessoa: na altura dos olhos. Terceira: atrás, sem atravessar paredes.
+func _place_camera(delta: float) -> void:
+	var eye := 1.0 if crouch else 1.6
+	if not third:
+		camera.position = Vector3(0, lerpf(camera.position.y, eye, delta * 10.0), 0)
+		return
+	var head := Vector3(0, eye, 0)
+	var want := head + Basis(Vector3.RIGHT, camera.rotation.x) * Vector3(0.45, 0.25, 3.0)
+	var query := PhysicsRayQueryParameters3D.create(to_global(head), to_global(want))
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var point: Vector3 = hit.position
+		want = head.lerp(to_local(point), 0.85)
+	camera.position = want

@@ -4,7 +4,7 @@ extends Node3D
 # Construções com pré-visualização. Cada uma é montada por peças com textura PBR.
 const NAMES: Dictionary = {
 	"fogueira": "Fogueira", "barraca": "Barraca", "abrigo": "Abrigo", "cama": "Cama",
-	"bau": "Caixa de armazenamento", "bancada": "Bancada de trabalho", "cabana": "Pequena cabana",
+	"bau": "Caixa de armazenamento", "bancada": "Bancada de trabalho", "cabana": "Pequena cabana", "armadilha": "Armadilha",
 }
 
 var world: World
@@ -44,6 +44,11 @@ func make(tipo: String, solid: bool) -> Node3D:
 		"fogueira":
 			_part(n, Vector3(0.8, 0.12, 0.12), Vector3(0, 0.1, 0), wood)
 			_part(n, Vector3(0.12, 0.12, 0.8), Vector3(0, 0.16, 0), wood)
+		"armadilha":
+			for i in 6:
+				var a := i * TAU / 6.0
+				_part(n, Vector3(0.05, 0.55, 0.05), Vector3(cos(a) * 0.35, 0.22, sin(a) * 0.35), wood, Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5))
+			_part(n, Vector3(0.5, 0.04, 0.5), Vector3(0, 0.04, 0), leaf)
 		"barraca":
 			_part(n, Vector3(0.05, 1.7, 2.3), Vector3(-0.6, 0.65, 0), cloth, Vector3(0, 0, -0.75), solid)
 			_part(n, Vector3(0.05, 1.7, 2.3), Vector3(0.6, 0.65, 0), cloth, Vector3(0, 0, 0.75), solid)
@@ -142,3 +147,12 @@ func to_array() -> Array:
 		var n := s.node as Node3D
 		out.append({"tipo": s.tipo, "x": n.position.x, "z": n.position.z, "giro": n.rotation.y, "itens": s.itens})
 	return out
+
+# As armadilhas pegam caça depois de um tempo.
+func tick(delta: float) -> void:
+	for s in placed:
+		if s.tipo == "armadilha" and int(s.itens.get("carne", 0)) == 0:
+			s.itens["tempo"] = float(s.itens.get("tempo", 0.0)) + delta
+			if float(s.itens["tempo"]) > 120.0:
+				s.itens["carne"] = 1
+				s.itens["tempo"] = 0.0

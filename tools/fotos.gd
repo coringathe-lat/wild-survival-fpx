@@ -10,6 +10,11 @@ func _ready() -> void:
 	await _shot("00_menu")
 	main.quality = 2
 	main._start(false)
+	await _view("capa", Vector2(22, 36), 0.12, 17.2, 0)
+	main.hud.visible = false
+	main.player.hands.visible = false
+	await _shot("capa", 5)
+	main.hud.visible = true
 	await _view("01_inicio", Vector2(2, 2), 0.0, 9.0, 0)
 	await _view("02_floresta", Vector2(-4, -12), 0.8, 12.0, 0)
 	await _view("03_lago", Vector2(22, 36), 0.0, 16.0, 0)
@@ -23,6 +28,15 @@ func _ready() -> void:
 	var deer: Node3D = main.animals.list[0].node
 	deer.position = Vector3(2, main.world.height(2, -3), -3)
 	await _view("09_veado", Vector2(2, 2), 0.0, 10.0, 0, 3)
+	main.player.third = true
+	await _view("12_terceira_pessoa", Vector2(2, 2), 0.6, 15.0, 0)
+	main.hud.minimap.target = World.CAVE
+	await _view("13_gps", Vector2(8, 4), -0.8, 10.0, 0)
+	main.player.third = false
+	main._main_menu()
+	await _shot("14_menu_novo")
+	for c in main.menu.get_children():
+		c.queue_free()
 	main.hud.show_map(main.world)
 	await _shot("11_mapa")
 	main.hud.panel.visible = false

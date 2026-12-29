@@ -16,6 +16,7 @@ var bars: Dictionary = {}
 var info := Label.new()
 var hint := Label.new()
 var goal := Label.new()
+var minimap := MiniMap.new()
 var panel: PanelContainer
 var list := VBoxContainer.new()
 var buttons: Dictionary = {}
@@ -100,6 +101,12 @@ func _ready() -> void:
 	_touch_button("mochila", "MOCHILA", Vector2(-190, 20), true)
 	_touch_button("menu", "PAUSA", Vector2(-340, 20), true)
 	_touch_button("mapa", "MAPA", Vector2(-490, 20), true)
+	_touch_button("camera", "CÂMERA", Vector2(-640, 20), true)
+	minimap.anchor_left = 1.0
+	minimap.anchor_right = 1.0
+	minimap.offset_left = -220
+	minimap.offset_top = 100
+	root.add_child(minimap)
 	knob.size = Vector2(70, 70)
 	knob.color = Color(0.36, 0.72, 0.45, 0.4)
 	knob.visible = false
@@ -238,10 +245,12 @@ func show_map(world: World) -> void:
 	var close := button("FECHAR")
 	close.pressed.connect(func() -> void: panel.visible = false)
 	list.add_child(close)
-	_title("MAPA  (norte para cima)", 24)
+	_title("MAPA  (norte para cima). Toque para marcar um destino no GPS.", 24)
 	var map := MapView.new()
 	map.world = world
 	map.player = player
+	map.target = minimap.target
+	map.picked.connect(func(at: Vector2) -> void: minimap.target = at)
 	list.add_child(map)
 
 func show_chest(inv: Inventory, stored: Dictionary) -> void:
