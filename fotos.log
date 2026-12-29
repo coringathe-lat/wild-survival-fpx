@@ -1,0 +1,37 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.6 (Core Profile) Mesa 26.2.4-1ubuntu1~26.04.1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 22.1.2, 256 bits)
+
+WILD SURVIVAL FPX 1.0.0
+foto 00_menu
+foto 00b_historia
+foto capa
+foto capa
+foto 01_inicio
+foto 02_floresta
+foto 03_lago
+foto 04_cachoeira
+foto 05_caverna
+foto 06_cabana
+foto 07_fogueira_noite
+foto 07b_noite_sem_fogo
+foto 07c_lobo
+foto 07c_lobo
+foto 07d_peca_caverna
+foto 08_chuva
+foto 09_veado
+foto 16_animais
+foto 17_feras
+foto 18_aviao
+foto 19_torre
+foto 20_ruinas
+foto 12_terceira_pessoa
+foto 13_gps
+foto 14_menu_novo
+foto 11_mapa
+foto 10_mochila
+foto 21_fabricar
+foto 15_vitoria
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
