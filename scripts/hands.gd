@@ -30,20 +30,16 @@ func _mesh(parent: Node3D, mesh: Mesh, color: Color, pos: Vector3, rot: Vector3 
 func _arm(node: Node3D, x: float) -> void:
 	node.position = Vector3(x, -0.34, -0.45)
 	add_child(node)
-	var sleeve := CapsuleMesh.new()
-	sleeve.radius = 0.055
-	sleeve.height = 0.36
-	_mesh(node, sleeve, Color(0.12, 0.17, 0.12), Vector3(0, -0.03, 0.14), Vector3(PI / 2.0 - 0.25, 0, 0))
-	var skin := Color(0.55, 0.38, 0.28)
-	var palm := BoxMesh.new()
-	palm.size = Vector3(0.062, 0.03, 0.07)
-	_mesh(node, palm, skin, Vector3(0, 0.015, -0.05))
-	var finger := CapsuleMesh.new()
-	finger.radius = 0.008
-	finger.height = 0.055
-	for i in 4:
-		_mesh(node, finger, skin, Vector3(-0.022 + i * 0.015, 0.012, -0.102), Vector3(PI / 2.0 - 0.2, 0, 0))
-	_mesh(node, finger, skin, Vector3(-signf(x) * 0.04, 0.012, -0.06), Vector3(PI / 2.0, -signf(x) * 0.7, 0))
+	var arm := Node3D.new()
+	arm.position = Vector3(0, -0.02, 0.24)
+	arm.rotation = Vector3(PI / 2.0 + 0.08, 0, -signf(x) * 0.0)
+	node.add_child(arm)
+	var sleeve := Creatures.part(arm, "h_antebraco", Avatar.fabric(Color(0.75, 0.85, 0.65)))
+	var hand := Creatures.part(arm, "h_mao", Avatar.skin())
+	for mi: MeshInstance3D in [sleeve, hand]:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if x < 0.0:
+		arm.scale.x = -1.0
 
 func set_tool(id: String) -> void:
 	for c in tool_mesh.get_children():

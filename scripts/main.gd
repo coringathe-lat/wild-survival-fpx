@@ -42,6 +42,14 @@ var playing := false
 var paused := false
 var predators: Predators
 var rescue_day := 0
+var opened: Array = []
+
+const LOOT: Dictionary = {
+	"aviao": {"agua_limpa": 2, "fruta": 3, "bandagem": 1},
+	"torre": {"arco": 1, "flecha": 10, "bandagem": 2},
+	"ruinas1": {"casaco": 1, "carne_assada": 3},
+	"ruinas2": {"picareta": 1, "flecha": 15, "agua_limpa": 2},
+}
 
 const NOTES: Dictionary = {
 	"bateria": "\"Dia 12. A bateria do rádio ainda tem carga. Deixei-a na cabana. A antena ficou na caverna, a nordeste: corri para lá quando os lobos vieram.\"",
@@ -204,6 +212,49 @@ func _gain(points: int) -> void:
 	if stats.nivel() > before:
 		hud.say("Nível %d! Mais chance de coleta extra." % stats.nivel())
 
+const PREY: Dictionary = {"veado": [3, 2], "coelho": [1, 0], "esquilo": [1, 0], "ave": [1, 0], "morto": [2, 2], "urso": [6, 4]}
+
+func _reward(result: String) -> void:
+	if result == "ferido":
+		hud.say("Acertou!")
+		return
+	var loot: Array = PREY[result]
+	inv.add("carne", int(loot[0]))
+	if int(loot[1]) > 0:
+		inv.add("couro", int(loot[1]))
+	_gain(40)
+	sfx.pickup.play()
+	var label := "Lobo" if result == "morto" else result.capitalize()
+	hud.say("%s abatido: +%d carne%s" % [label, loot[0], ", +%d couro" % loot[1] if int(loot[1]) > 0 else ""])
+
+func _shoot() -> void:
+	if inv.count("arco") == 0:
+		return
+	if not inv.remove("flecha"):
+		hud.say("Sem flechas. Fabrique na mochila.")
+		return
+	var from := player.global_position + Vector3(0, 1.5, 0)
+	var dir := -player.camera.global_transform.basis.z
+	player.hands.swing()
+	player.avatar.act()
+	sfx.bite.pitch_scale = 2.0
+	sfx.bite.play()
+	var arrow := MeshInstance3D.new()
+	var shaft := BoxMesh.new()
+	shaft.size = Vector3(0.025, 0.025, 0.7)
+	arrow.mesh = shaft
+	arrow.material_override = Creatures.flat(Color(0.5, 0.35, 0.2))
+	game.add_child(arrow)
+	arrow.look_at_from_position(from + dir, from + dir * 20.0)
+	var tween := arrow.create_tween()
+	tween.tween_property(arrow, "position", from + dir * 30.0, 0.35)
+	tween.tween_callback(arrow.queue_free)
+	var result := predators.shoot(from, dir)
+	if result == "":
+		result = animals.shoot(from, dir)
+	if result != "":
+		_reward(result)
+
 func _victory() -> void:
 	playing = false
 	var summary := "Dias: %d    Nível: %d" % [stats.dia, stats.nivel()]
@@ -278,16 +329,19 @@ func _start(load_save: bool) -> void:
 	game.add_child(building)
 	predators = Predators.new()
 	game.add_child(predators)
-	predators.setup(world, animals)
+	predators.setup(world)
 	rescue_day = 0
+	opened = []
 	sfx = Sfx.new()
 	game.add_child(sfx)
 	player = Player.new()
 	game.add_child(player)
-	player.position = Vector3(2, world.height(2, 2) + 0.3, 2)
+	player.position = Vector3(16, world.height(16, -4) + 0.3, -4)
 	hud = Hud.new()
 	game.add_child(hud)
 	hud.player = player
+	hud.stats = stats
+	hud.inv = inv
 	hud.minimap.setup(MapView.make_image(world), player)
 	player.sensitivity = sensitivity
 	hud.action.connect(_action)
@@ -299,7 +353,7 @@ func _start(load_save: bool) -> void:
 	if load_save:
 		_load()
 	else:
-		hud.show_note("VOCÊ SE PERDEU", "Seu avião caiu nesta floresta. Há um diário falando de um rádio desmontado em três peças. Ache-as, monte o rádio e chame o resgate. A primeira está na cabana, a noroeste. Cuidado: à noite há lobos.")
+		hud.show_note("VOCÊ SE PERDEU", "Seu avião caiu nesta floresta (abra a caixa de suprimentos ao lado dele). Há um diário falando de um rádio desmontado em três peças. Ache-as, monte o rádio e chame o resgate. A primeira está na cabana, a noroeste. Cuidado: à noite há lobos.")
 		paused = true
 	last_hour = weather.hora
 	var have: Array = inv.items.keys()
@@ -308,6 +362,10 @@ func _start(load_save: bool) -> void:
 		if s.tipo == "radio":
 			have.append_array(World.PARTS.keys())
 	world.add_parts(have)
+	for id: String in opened:
+		if world.crates.has(id):
+			(world.crates[id] as Node3D).queue_free()
+			world.crates.erase(id)
 	playing = true
 
 func _physics_process(delta: float) -> void:
@@ -326,7 +384,10 @@ func _physics_process(delta: float) -> void:
 		if Vector2(player.position.x, player.position.z).distance_to(site) < 3.5:
 			covered = true
 	var rain := 0.0 if covered else weather.chuva
-	stats.tick(delta, run_now, rain, weather.noite() and not covered, world.near_fire(player.position), player.in_water)
+	var coat := inv.count("casaco") > 0
+	if coat:
+		rain *= 0.3
+	stats.tick(delta, run_now, rain, weather.noite() and not covered and not coat, world.near_fire(player.position), player.in_water)
 	animals.tick(delta, player.position, run_now, weather.noite())
 	building.update_ghost(player)
 	var tool := ""
@@ -347,7 +408,7 @@ func _physics_process(delta: float) -> void:
 		player.kick = 0.06
 		sfx.bite.pitch_scale = 0.5
 		sfx.bite.play()
-		hud.say("Um lobo atacou! Use a lança ou fique perto do fogo.")
+		hud.say("Uma fera atacou! Use a lança ou fique perto do fogo.")
 	if rescue_day > 0 and stats.dia > rescue_day and weather.hora >= 7.0:
 		_victory()
 		return
@@ -408,6 +469,8 @@ func _action(id: String) -> void:
 			playing = false
 			game.queue_free()
 			_main_menu()
+		"atirar":
+			_shoot()
 		"pegar":
 			_interact()
 		"girar":
@@ -426,12 +489,19 @@ func _interact() -> void:
 		player.hands.swing()
 		player.avatar.act()
 		sfx.craft.play()
-		if result == "morto":
-			inv.add("carne", 2)
-			_gain(40)
-			hud.say("Lobo abatido: +2 carne")
-		else:
-			hud.say("Acertou! O lobo recuou.")
+		_reward(result)
+		return
+	var crate := world.take_crate(player.position)
+	if crate != "":
+		opened.append(crate)
+		var names: PackedStringArray = []
+		for id: String in LOOT[crate]:
+			inv.add(id, int(LOOT[crate][id]))
+			names.append("%s x%d" % [Items.DATA[id].nome, LOOT[crate][id]])
+		sfx.pickup.play()
+		_gain(25)
+		paused = true
+		hud.show_note("SUPRIMENTOS", "Você encontrou: " + ", ".join(names))
 		return
 	var part := world.take_part(player.position)
 	if part != "":
@@ -682,7 +752,7 @@ func _craft(index: int) -> void:
 		hud.say("Verde pode construir. Toque em CONSTRUIR.")
 	else:
 		inv.pay(r.custo)
-		inv.add(r.saida)
+		inv.add(r.saida, int(r.get("qtd", 1)))
 		sfx.craft.play()
 		_gain(10)
 		player.avatar.act()
@@ -714,7 +784,7 @@ func _save() -> void:
 	if stats == null or player == null:
 		return
 	_write(SAVE, {"versao": 1, "stats": stats.to_dict(), "itens": inv.items, "hora": weather.hora,
-		"pos": [player.position.x, player.position.y, player.position.z], "obras": building.to_array(), "objetivos": done, "resgate": rescue_day})
+		"pos": [player.position.x, player.position.y, player.position.z], "obras": building.to_array(), "objetivos": done, "resgate": rescue_day, "caixas": opened})
 
 func _load() -> void:
 	var d := _read(SAVE)
@@ -728,6 +798,7 @@ func _load() -> void:
 	weather.hora = float(d.get("hora", 8.0))
 	done = d.get("objetivos", {})
 	rescue_day = int(d.get("resgate", 0))
+	opened = d.get("caixas", [])
 	var p: Array = d.get("pos", [])
 	if p.size() == 3:
 		player.position = Vector3(p[0], float(p[1]) + 0.1, p[2])

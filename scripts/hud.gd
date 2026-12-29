@@ -25,6 +25,13 @@ var look_id := -1
 var stick_origin := Vector2.ZERO
 var knob := ColorRect.new()
 var hint_time := 0.0
+var stats: Survival
+var inv: Inventory
+var gauges: Dictionary = {}
+var quick := HBoxContainer.new()
+var quick_state := ""
+var selected := ""
+var tab := 0
 
 static func style(color: Color, border: Color = GREEN) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -57,31 +64,25 @@ func _ready() -> void:
 		root.offset_top = safe.position.y * k.y
 		root.offset_right = -(screen.x - safe.end.x) * k.x
 		root.offset_bottom = -(screen.y - safe.end.y) * k.y
+	var top := HBoxContainer.new()
+	top.position = Vector2(14, 10)
+	top.add_theme_constant_override("separation", 4)
+	root.add_child(top)
+	var colors: Dictionary = {"vida": Color(0.9, 0.3, 0.3), "fome": Color(0.95, 0.62, 0.2), "sede": Color(0.3, 0.65, 0.95),
+		"energia": Color(0.95, 0.85, 0.3), "sono": Color(0.65, 0.55, 0.95), "temp": Color(0.36, 0.8, 0.55)}
+	for id: String in colors:
+		var g := Gauge.new(id, colors[id])
+		top.add_child(g)
+		gauges[id] = g
 	var back := PanelContainer.new()
-	back.position = Vector2(14, 12)
+	back.position = Vector2(14, 98)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	back.add_theme_stylebox_override("panel", style(Color(0.01, 0.03, 0.02, 0.62), Color(0.36, 0.72, 0.45, 0.35)))
+	back.add_theme_stylebox_override("panel", style(Color(0.01, 0.03, 0.02, 0.55), Color(0.36, 0.72, 0.45, 0.25)))
 	root.add_child(back)
 	var box := VBoxContainer.new()
 	back.add_child(box)
-	for n: String in ["Vida", "Fome", "Sede", "Energia", "Sono", "Temperatura"]:
-		var row := HBoxContainer.new()
-		var l := Label.new()
-		l.text = n
-		l.custom_minimum_size.x = 130
-		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(190, 18)
-		bar.show_percentage = false
-		bar.add_theme_stylebox_override("background", style(Color(0, 0, 0, 0.6), Color(0, 0, 0, 0)))
-		bar.add_theme_stylebox_override("fill", style(GREEN.darkened(0.2), Color(0, 0, 0, 0)))
-		var value := Label.new()
-		row.add_child(l)
-		row.add_child(bar)
-		row.add_child(value)
-		box.add_child(row)
-		bars[n] = [bar, value]
 	box.add_child(info)
-	goal.custom_minimum_size.x = 420
+	goal.custom_minimum_size.x = 400
 	goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	goal.add_theme_color_override("font_color", GREEN)
 	box.add_child(goal)
@@ -107,6 +108,15 @@ func _ready() -> void:
 	minimap.offset_left = -220
 	minimap.offset_top = 100
 	root.add_child(minimap)
+	quick.anchor_left = 0.5
+	quick.anchor_right = 0.5
+	quick.anchor_top = 1.0
+	quick.anchor_bottom = 1.0
+	quick.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	quick.offset_top = -92
+	quick.offset_bottom = -14
+	root.add_child(quick)
+	_touch_button("atirar", "ATIRAR", Vector2(-190, -420))
 	knob.size = Vector2(70, 70)
 	knob.color = Color(0.36, 0.72, 0.45, 0.4)
 	knob.visible = false
@@ -147,62 +157,195 @@ func set_building(on: bool) -> void:
 	for id: String in ["confirmar", "girar", "cancelar"]:
 		(buttons[id] as Control).visible = on
 
-func refresh(stats: Survival, weather: Weather, delta: float) -> void:
-	var values := {"Vida": stats.saude, "Fome": stats.fome, "Sede": stats.sede, "Energia": stats.energia, "Sono": stats.sono}
-	for n: String in values:
-		bars[n][0].value = values[n]
-		bars[n][1].text = "%d" % int(values[n])
-	bars["Temperatura"][0].value = clampf((stats.temperatura - 33.0) * 25.0, 0.0, 100.0)
-	bars["Temperatura"][1].text = "%.1f °C" % stats.temperatura
+func refresh(who: Survival, weather: Weather, delta: float) -> void:
+	gauges.vida.put(who.saude, "%d" % int(who.saude))
+	gauges.fome.put(who.fome, "%d" % int(who.fome))
+	gauges.sede.put(who.sede, "%d" % int(who.sede))
+	gauges.energia.put(who.energia, "%d" % int(who.energia))
+	gauges.sono.put(who.sono, "%d" % int(who.sono))
+	gauges.temp.put(clampf((who.temperatura - 33.0) * 25.0, 0.0, 100.0), "%.1f°" % who.temperatura)
 	info.text = "%02d:%02d  %s" % [int(weather.hora), int(fmod(weather.hora, 1.0) * 60.0), weather.nome()]
 	hint_time -= delta
 	if hint_time <= 0.0:
 		hint.text = ""
+	if inv:
+		(buttons["atirar"] as Control).visible = inv.count("arco") > 0 and not (buttons["confirmar"] as Control).visible
+		(buttons["atirar"] as Label).text = "ATIRAR\n%d flechas" % inv.count("flecha")
+		_update_quick()
+
+# atalhos de comida, água e bandagem na parte de baixo
+func _update_quick() -> void:
+	var ids: Array[String] = []
+	for id: String in ["agua_limpa", "carne_assada", "peixe_assado", "cogumelo_assado", "fruta", "bandagem"]:
+		if inv.count(id) > 0 and ids.size() < 4:
+			ids.append(id)
+	var state := ""
+	for id in ids:
+		state += "%s%d;" % [id, inv.count(id)]
+	if state == quick_state:
+		return
+	quick_state = state
+	for c in quick.get_children():
+		c.queue_free()
+		quick.remove_child(c)
+	for id in ids:
+		quick.add_child(_slot(id, inv.count(id), Vector2(76, 76)))
+
+func _slot(id: String, amount: int, size: Vector2) -> Control:
+	var slot := Panel.new()
+	slot.custom_minimum_size = size
+	slot.add_theme_stylebox_override("panel", style(Color(0.02, 0.05, 0.035, 0.85), GREEN if id == selected else Color(0.36, 0.72, 0.45, 0.35)))
+	slot.set_meta("item", id)
+	var icon := ItemIcon.new(id)
+	icon.position = (size - Vector2(56, 56)) / 2.0
+	slot.add_child(icon)
+	var n := Label.new()
+	n.text = str(amount)
+	n.position = Vector2(size.x - 26, size.y - 28)
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(n)
+	return slot
 
 func say(text: String) -> void:
 	hint.text = text
 	hint_time = 3.0
 
-func show_backpack(inv: Inventory) -> void:
+func _clear() -> void:
 	panel.visible = true
 	release()
 	for c in list.get_children():
 		c.queue_free()
-	var close := button("FECHAR")
+		list.remove_child(c)
+
+func show_backpack(bag: Inventory) -> void:
+	inv = bag
+	_clear()
+	var tabs := HBoxContainer.new()
+	for i in 3:
+		var names: Array[String] = ["MOCHILA", "FABRICAR", "PERSONAGEM"]
+		var b := button(names[i], 24)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.modulate = Color(1, 1, 1, 1.0 if i == tab else 0.55)
+		b.pressed.connect(func() -> void:
+			tab = i
+			show_backpack(inv))
+		tabs.add_child(b)
+	var close := button("X", 24)
+	close.custom_minimum_size.x = 70
 	close.pressed.connect(func() -> void: panel.visible = false)
-	list.add_child(close)
-	_title("MOCHILA")
-	if inv.items.is_empty():
-		_title("Vazia. Aproxime-se de árvores, pedras, galhos e arbustos e toque em AÇÃO.", 20)
-	for id: String in inv.items:
-		var d: Dictionary = Items.DATA[id]
-		var row := _row(id, inv.count(id), str(d.desc))
-		if d.get("usar", false):
-			var u := button("USAR", 20)
-			u.pressed.connect(func() -> void: use_item.emit(id))
-			row.add_child(u)
-		if not d.get("missao", false):
-			var x := button("DESCARTAR", 20)
-			x.pressed.connect(func() -> void: drop_item.emit(id))
-			row.add_child(x)
-		# arrastar o ícone de um item sobre outro troca a ordem
-		var icon := row.get_child(0) as Control
-		icon.mouse_filter = Control.MOUSE_FILTER_STOP
-		icon.set_drag_forwarding(_drag.bind(icon, id), _can_drop, _dropped.bind(id))
-	_title("FABRICAR")
+	tabs.add_child(close)
+	list.add_child(tabs)
+	if tab == 0:
+		_tab_items()
+	elif tab == 1:
+		_tab_craft()
+	else:
+		_tab_character()
+
+func _tab_items() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	list.add_child(row)
+	var grid := GridContainer.new()
+	grid.columns = 6
+	row.add_child(grid)
+	var keys: Array = inv.items.keys()
+	if not keys.has(selected):
+		selected = str(keys[0]) if not keys.is_empty() else ""
+	for i in maxi(24, keys.size()):
+		if i >= keys.size():
+			var empty := Panel.new()
+			empty.custom_minimum_size = Vector2(92, 92)
+			empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			empty.add_theme_stylebox_override("panel", style(Color(0.03, 0.05, 0.04, 0.6), Color(1, 1, 1, 0.07)))
+			grid.add_child(empty)
+			continue
+		var id: String = keys[i]
+		var slot := _slot(id, inv.count(id), Vector2(92, 92))
+		slot.gui_input.connect(_slot_input.bind(id))
+		slot.set_drag_forwarding(_drag.bind(slot, id), _can_drop, _dropped.bind(id))
+		grid.add_child(slot)
+	var detail := VBoxContainer.new()
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(detail)
+	if selected == "":
+		var l := Label.new()
+		l.text = "Mochila vazia. Toque em AÇÃO perto de árvores, pedras, galhos e arbustos."
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		detail.add_child(l)
+		return
+	var d: Dictionary = Items.DATA[selected]
+	var item := selected
+	var big := ItemIcon.new(item)
+	big.scale = Vector2(2, 2)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(112, 118)
+	holder.add_child(big)
+	detail.add_child(holder)
+	var name_label := Label.new()
+	name_label.text = "%s  x%d" % [d.nome, inv.count(item)]
+	name_label.add_theme_font_size_override("font_size", 30)
+	name_label.add_theme_color_override("font_color", GREEN)
+	detail.add_child(name_label)
+	var desc := Label.new()
+	desc.text = str(d.desc)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail.add_child(desc)
+	if d.get("usar", false):
+		var u := button("USAR", 24)
+		u.pressed.connect(func() -> void: use_item.emit(item))
+		detail.add_child(u)
+	if not d.get("missao", false):
+		var x := button("DESCARTAR 1", 22)
+		x.pressed.connect(func() -> void: drop_item.emit(item))
+		detail.add_child(x)
+
+func _slot_input(event: InputEvent, id: String) -> void:
+	var click := event as InputEventMouseButton
+	if click and not click.pressed and click.button_index == MOUSE_BUTTON_LEFT and selected != id:
+		selected = id
+		show_backpack(inv)
+
+func _tab_craft() -> void:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_child(grid)
 	for i in Items.RECIPES.size():
 		var r: Dictionary = Items.RECIPES[i]
+		var out: String = r.saida
+		var label := str(Building.NAMES[out]) if r.get("obra", false) else str(Items.DATA[out].nome)
+		if int(r.get("qtd", 1)) > 1:
+			label += " x%d" % int(r.qtd)
+		if r.get("bancada", false):
+			label += " [bancada]"
 		var parts: PackedStringArray = []
 		for id: String in r.custo:
 			parts.append("%s %d/%d" % [Items.DATA[id].nome, inv.count(id), r.custo[id]])
-		var out: String = r.saida
-		var label := str(Building.NAMES[out]) if r.get("obra", false) else str(Items.DATA[out].nome)
-		if r.get("bancada", false):
-			label += " [bancada]"
-		var b := button("%s  (%s)" % [label, ", ".join(parts)], 20)
+		var b := button("%s\n%s" % [label, ", ".join(parts)], 18)
+		b.custom_minimum_size = Vector2(440, 74)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.disabled = not inv.can_pay(r.custo)
 		b.pressed.connect(func() -> void: craft.emit(i))
-		list.add_child(b)
+		grid.add_child(b)
+
+func _tab_character() -> void:
+	if stats == null:
+		return
+	_title("Nível %d" % stats.nivel(), 34)
+	var xp := ProgressBar.new()
+	xp.custom_minimum_size = Vector2(0, 26)
+	xp.value = stats.xp % 100
+	xp.add_theme_stylebox_override("fill", style(GREEN.darkened(0.2), Color(0, 0, 0, 0)))
+	list.add_child(xp)
+	var gear: PackedStringArray = []
+	for id: String in ["machado", "picareta", "lanca", "arco", "tocha", "casaco", "vara"]:
+		if inv.count(id) > 0:
+			gear.append(str(Items.DATA[id].nome))
+	_title("Dias sobrevividos: %d\nChance de coleta extra: %d%%\nEstado: %s\nEquipamento: %s" % [
+		stats.dia, mini((stats.nivel() - 1) * 10, 50), "ferido" if stats.ferido else "bem",
+		", ".join(gear) if not gear.is_empty() else "nenhum"], 24)
 
 func _drag(_at: Vector2, icon: Control, id: String) -> Variant:
 	icon.set_drag_preview(ItemIcon.new(id))
@@ -308,6 +451,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed:
+			for slot in quick.get_children():
+				if (slot as Control).get_global_rect().has_point(t.position):
+					use_item.emit(str(slot.get_meta("item")))
+					return
 			for id: String in buttons:
 				if (buttons[id] as Control).visible and (buttons[id] as Control).get_global_rect().has_point(t.position):
 					action.emit(id)

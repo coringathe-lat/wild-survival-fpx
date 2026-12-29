@@ -17,7 +17,7 @@ func _ready() -> void:
 	main.player.hands.visible = false
 	await _shot("capa", 5)
 	main.hud.visible = true
-	await _view("01_inicio", Vector2(2, 2), 0.0, 9.0, 0)
+	await _view("01_inicio", Vector2(16, -1), 0.0, 9.0, 0)
 	await _view("02_floresta", Vector2(-4, -12), 0.8, 12.0, 0)
 	await _view("03_lago", Vector2(22, 36), 0.0, 16.0, 0)
 	await _view("04_cachoeira", Vector2(-18, -30), 0.0, 11.0, 0)
@@ -37,6 +37,25 @@ func _ready() -> void:
 	deer.position = Vector3(2, main.world.height(2, -3), -3)
 	await _view("09_veado", Vector2(2, 2), 0.0, 10.0, 0, 3)
 	main.player.third = true
+	for i in 4:
+		var names: Array[String] = ["veado", "coelho", "esquilo", "ave"]
+		var x := -2.6 + i * 1.7
+		var shown: Node3D = Creatures.build(names[i])
+		shown.position = Vector3(2 + x, main.world.height(2 + x, -2) + 0.05, -2)
+		shown.rotation.y = PI / 2.0
+		shown.scale = Vector3.ONE * [1.0, 2.0, 2.2, 2.0][i]
+		main.game.add_child(shown)
+	await _view("16_animais", Vector2(2, 1), 0.0, 11.0, 0)
+	for data: Array in [["lobo", -1.0], ["urso", 1.4]]:
+		var beast: Node3D = Creatures.build(data[0])
+		var bx: float = 30.0 + data[1]
+		beast.position = Vector3(bx, main.world.height(bx, 0) + 0.02, 0)
+		beast.rotation.y = 1.9
+		main.game.add_child(beast)
+	await _view("17_feras", Vector2(30, 3.2), 0.0, 14.0, 0)
+	await _view("18_aviao", Vector2(16, 0), -0.35, 10.0, 0)
+	await _view("19_torre", Vector2(72, -52), 0.0, 15.0, 0)
+	await _view("20_ruinas", Vector2(-76, 84), 0.15, 12.0, 0)
 	await _view("12_terceira_pessoa", Vector2(2, 2), 0.6, 15.0, 0)
 	main.hud.minimap.target = World.CAVE
 	await _view("13_gps", Vector2(8, 4), -0.8, 10.0, 0)
@@ -52,6 +71,10 @@ func _ready() -> void:
 		main.inv.add(id, 2)
 	main.hud.show_backpack(main.inv)
 	await _shot("10_mochila")
+	main.hud.tab = 1
+	main.hud.show_backpack(main.inv)
+	await _shot("21_fabricar")
+	main.hud.panel.visible = false
 	main.hud.panel.visible = false
 	main._victory()
 	await _shot("15_vitoria")

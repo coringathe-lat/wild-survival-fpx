@@ -3,7 +3,7 @@ extends Control
 
 # Minimapa redondo estilo GPS: gira junto com o jogador e aponta o destino.
 const R := 100.0
-const VIEW := 44.0  # metros do centro até a borda
+const VIEW := 55.0  # metros do centro até a borda
 
 var player: Node3D
 var target := Vector2.INF
@@ -37,7 +37,7 @@ void fragment() {
 """
 	mat.shader = shader
 	mat.set_shader_parameter("map_tex", image)
-	mat.set_shader_parameter("zoom", VIEW / 128.0)
+	mat.set_shader_parameter("zoom", VIEW / 256.0)
 	disc.material = mat
 	disc.size = Vector2(R * 2, R * 2)
 	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -50,7 +50,7 @@ void fragment() {
 func _process(_delta: float) -> void:
 	if player == null:
 		return
-	mat.set_shader_parameter("center", (Vector2(player.position.x, player.position.z) + Vector2(64, 64)) / 128.0)
+	mat.set_shader_parameter("center", (Vector2(player.position.x, player.position.z) + Vector2(128, 128)) / 256.0)
 	mat.set_shader_parameter("yaw", player.rotation.y)
 	over.queue_redraw()
 
@@ -61,7 +61,7 @@ func _on_disc(at: Vector2) -> Vector2:
 
 func _paint() -> void:
 	var font := ThemeDB.fallback_font
-	for at: Vector2 in [World.CAVE, World.CABIN, World.CAMP, World.LAKE]:
+	for at: Vector2 in [World.CAVE, World.CABIN, World.CAMP, World.LAKE, World.PLANE, World.TOWER, World.RUINS, World.LAKE2]:
 		over.draw_circle(_on_disc(at), 4.0, Color(0.95, 0.75, 0.3))
 	var north := Vector2(R, R) + Vector2(0, -1).rotated(player.rotation.y) * (R - 14.0)
 	over.draw_string(font, north + Vector2(-6, 6), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)

@@ -19,15 +19,15 @@ func _ready() -> void:
 func _gui_input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
 	if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
-		target = click.position * (128.0 / 520.0) - Vector2(64, 64)
+		target = click.position * (256.0 / 520.0) - Vector2(128, 128)
 		picked.emit(target)
 		queue_redraw()
 
 static func make_image(w: World) -> ImageTexture:
-	var img := Image.create(128, 128, false, Image.FORMAT_RGB8)
-	for z in 128:
-		for x in 128:
-			var p := Vector3(x - 64, 0, z - 64)
+	var img := Image.create(256, 256, false, Image.FORMAT_RGB8)
+	for z in 256:
+		for x in 256:
+			var p := Vector3(x - 128, 0, z - 128)
 			var h := w.height(p.x, p.z)
 			var color := Color(0.16, 0.3, 0.13).lightened(clampf(h * 0.04, 0.0, 0.3))
 			if h < 0.0:
@@ -40,13 +40,14 @@ static func make_image(w: World) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 func _point(at: Vector2) -> Vector2:
-	return (at + Vector2(64, 64)) * (520.0 / 128.0)
+	return (at + Vector2(128, 128)) * (520.0 / 256.0)
 
 func _draw() -> void:
 	draw_texture_rect(image, Rect2(0, 0, 520, 520), false)
 	var font := ThemeDB.fallback_font
 	var places: Dictionary = {"Caverna": World.CAVE, "Cabana": World.CABIN, "Acampamento": World.CAMP,
-		"Lago": World.LAKE, "Cachoeira": Vector2(-18, World.FALLS_Z)}
+		"Lago": World.LAKE, "Cachoeira": Vector2(-18, World.FALLS_Z),
+		"Avião": World.PLANE, "Torre": World.TOWER, "Ruínas": World.RUINS, "Lago Grande": World.LAKE2}
 	for label: String in places:
 		var q := _point(places[label])
 		draw_circle(q, 6.0, Color(0.95, 0.75, 0.3))

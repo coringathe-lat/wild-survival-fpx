@@ -125,7 +125,7 @@ func update_ghost(player: Node3D) -> void:
 	var slope := 0.0
 	for o: Vector2 in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
 		slope = maxf(slope, absf(world.height(p.x + o.x, p.z + o.y) - p.y))
-	valid = p.y > 0.3 and slope < (0.7 if ghost_type == "cabana" else 0.5) and absf(p.x) < 50.0 and absf(p.z) < 50.0
+	valid = p.y > 0.3 and slope < (0.7 if ghost_type == "cabana" else 0.5) and absf(p.x) < 118.0 and absf(p.z) < 118.0
 	for s in placed:
 		var other := s.node as Node3D
 		if other.position.distance_to(p) < r + 0.6:

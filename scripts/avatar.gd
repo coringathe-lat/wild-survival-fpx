@@ -10,33 +10,54 @@ var elbows: Array[Node3D] = []
 var phase := 0.0
 var action := 0.0
 
+static func skin() -> StandardMaterial3D:
+	return Creatures.flat(Color(0.58, 0.4, 0.3), 0.65)
+
+static func fabric(color: Color) -> StandardMaterial3D:
+	var m := Creatures.flat(color, 0.95)
+	m.albedo_texture = load("res://textures/cloth_cor.png")
+	m.albedo_color = color
+	m.normal_enabled = true
+	m.normal_texture = load("res://textures/cloth_normal.png")
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(3, 3, 3)
+	return m
+
 func _ready() -> void:
-	var skin := Color(0.55, 0.38, 0.28)
-	var jacket := Color(0.14, 0.22, 0.14)
-	var pants := Color(0.16, 0.13, 0.1)
-	var boot := Color(0.07, 0.05, 0.04)
+	var skin_mat := skin()
+	var jacket := fabric(Color(0.75, 0.85, 0.65))
+	var pants := fabric(Color(0.85, 0.65, 0.45))
+	pants.albedo_color = Color(0.7, 0.52, 0.4)
+	var leather := Creatures.flat(Color(0.16, 0.1, 0.06), 0.6)
+	var hair := Creatures.flat(Color(0.09, 0.055, 0.03), 0.8)
 	hips.position.y = 0.92
 	add_child(hips)
-	_capsule(hips, 0.17, 0.66, Vector3(0, 0.3, 0), jacket)
-	_capsule(hips, 0.15, 0.3, Vector3(0, 0.0, 0), pants)
-	_capsule(hips, 0.06, 0.16, Vector3(0, 0.66, 0), skin)
-	_ball(hips, 0.13, Vector3(0, 0.8, 0), skin)
-	_ball(hips, 0.135, Vector3(0, 0.85, 0.02), Color(0.12, 0.08, 0.05))
-	_box(hips, Vector3(0.3, 0.42, 0.18), Vector3(0, 0.34, 0.23), Color(0.28, 0.2, 0.1))
-	_box(hips, Vector3(0.24, 0.12, 0.2), Vector3(0, 0.6, 0.23), Color(0.2, 0.26, 0.16))
+	Creatures.part(hips, "h_torso", jacket)
+	var head := _joint(hips, Vector3(0, 0.58, 0))
+	Creatures.part(head, "h_cabeca", skin_mat)
+	Creatures.part(head, "h_cabelo", hair)
 	for side: float in [-1.0, 1.0]:
-		var arm := _joint(hips, Vector3(side * 0.24, 0.5, 0))
-		_capsule(arm, 0.062, 0.34, Vector3(0, -0.14, 0), jacket)
+		_box(head, Vector3(0.022, 0.012, 0.01), Vector3(side * 0.035, 0.125, -0.093), Creatures.flat(Color(0.06, 0.04, 0.03), 0.2))
+		_box(head, Vector3(0.038, 0.009, 0.012), Vector3(side * 0.036, 0.145, -0.092), hair)
+		# alças da mochila
+		_box(hips, Vector3(0.045, 0.36, 0.025), Vector3(side * 0.11, 0.33, -0.14), leather)
+	_box(hips, Vector3(0.31, 0.4, 0.17), Vector3(0, 0.3, 0.23), fabric(Color(1.0, 0.72, 0.4)))
+	_box(hips, Vector3(0.22, 0.17, 0.06), Vector3(0, 0.22, 0.33), leather)
+	_box(hips, Vector3(0.38, 0.11, 0.13), Vector3(0, 0.55, 0.22), fabric(Color(0.55, 0.65, 0.5)))
+	_box(hips, Vector3(0.31, 0.055, 0.235), Vector3(0, 0.02, 0), leather)
+	for side: float in [-1.0, 1.0]:
+		var arm := _joint(hips, Vector3(side * 0.235, 0.47, 0))
+		Creatures.part(arm, "h_braco", jacket)
 		var elbow := _joint(arm, Vector3(0, -0.29, 0))
-		_capsule(elbow, 0.05, 0.3, Vector3(0, -0.12, 0), jacket)
-		_ball(elbow, 0.05, Vector3(0, -0.29, 0), skin)
+		Creatures.part(elbow, "h_antebraco", jacket)
+		Creatures.part(elbow, "h_mao", skin_mat)
 		arms.append(arm)
 		elbows.append(elbow)
 		var leg := _joint(hips, Vector3(side * 0.1, -0.02, 0))
-		_capsule(leg, 0.085, 0.48, Vector3(0, -0.21, 0), pants)
+		Creatures.part(leg, "h_coxa", pants)
 		var knee := _joint(leg, Vector3(0, -0.43, 0))
-		_capsule(knee, 0.068, 0.46, Vector3(0, -0.2, 0), pants)
-		_box(knee, Vector3(0.13, 0.11, 0.26), Vector3(0, -0.43, -0.05), boot)
+		Creatures.part(knee, "h_canela", pants)
+		Creatures.part(knee, "h_bota", leather)
 		legs.append(leg)
 		knees.append(knee)
 
@@ -46,33 +67,14 @@ func _joint(parent: Node3D, pos: Vector3) -> Node3D:
 	parent.add_child(n)
 	return n
 
-func _add(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color) -> void:
+func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = 0.9
-	mi.material_override = m
-	mi.position = pos
-	parent.add_child(mi)
-
-func _capsule(parent: Node3D, r: float, h: float, pos: Vector3, color: Color) -> void:
-	var c := CapsuleMesh.new()
-	c.radius = r
-	c.height = h
-	_add(parent, c, pos, color)
-
-func _ball(parent: Node3D, r: float, pos: Vector3, color: Color) -> void:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = r * 2.0
-	_add(parent, s, pos, color)
-
-func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:
 	var b := BoxMesh.new()
 	b.size = size
-	_add(parent, b, pos, color)
-
+	mi.mesh = b
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
 func act() -> void:
 	action = 0.6
 

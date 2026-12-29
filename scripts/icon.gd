@@ -35,6 +35,18 @@ func _draw() -> void:
 		"lanca":
 			draw_line(Vector2(8, 50), Vector2(40, 16), Color(0.55, 0.38, 0.2), 4.0)
 			draw_colored_polygon(PackedVector2Array([Vector2(36, 12), Vector2(52, 4), Vector2(44, 20)]), c)
+		"arco":
+			draw_arc(Vector2(14, 28), 26.0, -1.1, 1.1, 20, c, 5.0)
+			draw_line(Vector2(26, 5), Vector2(26, 51), Color(0.9, 0.9, 0.85), 1.5)
+		"flecha":
+			draw_line(Vector2(10, 46), Vector2(44, 12), Color(0.55, 0.38, 0.2), 3.0)
+			draw_colored_polygon(PackedVector2Array([Vector2(40, 8), Vector2(50, 6), Vector2(48, 16)]), c)
+			draw_line(Vector2(10, 46), Vector2(8, 38), c, 3.0)
+			draw_line(Vector2(10, 46), Vector2(18, 48), c, 3.0)
+		"couro":
+			draw_colored_polygon(PackedVector2Array([Vector2(12, 10), Vector2(28, 16), Vector2(44, 10), Vector2(40, 28), Vector2(46, 46), Vector2(28, 40), Vector2(10, 46), Vector2(16, 28)]), c)
+		"casaco":
+			draw_colored_polygon(PackedVector2Array([Vector2(18, 10), Vector2(38, 10), Vector2(50, 26), Vector2(42, 32), Vector2(40, 48), Vector2(16, 48), Vector2(14, 32), Vector2(6, 26)]), c)
 		"vara":
 			draw_line(Vector2(8, 48), Vector2(44, 8), c, 4.0)
 			draw_line(Vector2(44, 8), Vector2(46, 40), Color(0.8, 0.8, 0.8), 1.5)

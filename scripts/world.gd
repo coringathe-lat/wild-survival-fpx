@@ -1,14 +1,19 @@
 class_name World
 extends Node3D
 
-const SIZE := 129
-const HALF := 64.0
+const SIZE := 257
+const HALF := 128.0
 const WATER_Y := 0.0
 const LAKE := Vector2(22.0, 18.0)
 const CABIN := Vector2(-38.0, -30.0)
 const CAVE := Vector2(36.0, -36.0)
 const CAMP := Vector2(-35.0, 32.0)
 const FALLS_Z := -44.0
+const PLANE := Vector2(20.0, -12.0)
+const TOWER := Vector2(72.0, -74.0)
+const RUINS := Vector2(-78.0, 70.0)
+const LAKE2 := Vector2(72.0, 58.0)
+const SITES: Array = [CABIN, CAVE, CAMP, PLANE, TOWER, RUINS]
 
 var manifest: Dictionary = {}
 var heights := PackedFloat32Array()
@@ -18,6 +23,7 @@ var terrain_mat: ShaderMaterial
 var foliage_mat: ShaderMaterial
 var chips: CPUParticles3D
 var parts: Dictionary = {}
+var crates: Dictionary = {}
 const PARTS: Dictionary = {"bateria": CABIN + Vector2(-1.0, 0.0), "antena": CAVE + Vector2(0.0, -2.5), "placa": CAMP + Vector2(0.0, 1.6)}
 var rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
@@ -55,10 +61,12 @@ func _height_at_grid(x: float, z: float) -> float:
 	h = lerpf(h, -1.2, river)
 	var lake := 1.0 - smoothstep(9.0, 17.0, Vector2(x, z).distance_to(LAKE))
 	h = lerpf(h, -2.0, lake)
-	for site: Vector2 in [CABIN, CAVE, CAMP]:
+	var lake2 := 1.0 - smoothstep(13.0, 24.0, Vector2(x, z).distance_to(LAKE2))
+	h = lerpf(h, -2.2, lake2)
+	for site: Vector2 in SITES:
 		h = lerpf(h, 1.6, 1.0 - smoothstep(6.0, 11.0, Vector2(x, z).distance_to(site)))
 	# borda montanhosa: limite físico do mapa
-	var edge := smoothstep(52.0, 63.0, maxf(absf(x), absf(z)))
+	var edge := smoothstep(116.0, 127.0, maxf(absf(x), absf(z)))
 	return h + edge * 14.0
 
 func height(x: float, z: float) -> float:
@@ -88,20 +96,6 @@ func _terrain() -> void:
 	for z in SIZE:
 		for x in SIZE:
 			heights[z * SIZE + x] = _height_at_grid(x - HALF, z - HALF)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in SIZE:
-		for x in SIZE:
-			st.set_color(Color(_path_amount(x - HALF, z - HALF), 0, 0))
-			st.set_uv(Vector2(x, z) * 0.28)
-			st.add_vertex(Vector3(x - HALF, heights[z * SIZE + x], z - HALF))
-	for z in SIZE - 1:
-		for x in SIZE - 1:
-			var i := z * SIZE + x
-			for idx in [i, i + 1, i + SIZE, i + 1, i + SIZE + 1, i + SIZE]:
-				st.add_index(idx)
-	st.generate_normals()
-	st.generate_tangents()
 	terrain_mat = ShaderMaterial.new()
 	terrain_mat.shader = load("res://shaders/terrain.gdshader")
 	var fallback := {"grass": Color(0.2, 0.3, 0.1), "dirt": Color(0.35, 0.25, 0.16), "rock": Color(0.35, 0.35, 0.33), "sand": Color(0.6, 0.52, 0.36), "mud": Color(0.2, 0.15, 0.1)}
@@ -111,10 +105,9 @@ func _terrain() -> void:
 	var n := tex("grass", "normal")
 	if n:
 		terrain_mat.set_shader_parameter("grass_normal", n)
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = terrain_mat
-	add_child(mi)
+	for cz in 4:
+		for cx in 4:
+			_terrain_chunk(cx * 64, cz * 64, 64)
 
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -130,25 +123,55 @@ func _terrain() -> void:
 		var wall := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(2 if d.x != 0 else 130, 60, 2 if d.z != 0 else 130)
+		box.size = Vector3(2 if d.x != 0 else 258, 60, 2 if d.z != 0 else 258)
 		cs.shape = box
 		wall.add_child(cs)
-		wall.position = d * 62.0
+		wall.position = d * 126.0
 		add_child(wall)
+
+func _terrain_chunk(ox: int, oz: int, cells: int) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var row := cells + 1
+	for z in row:
+		for x in row:
+			var gx := ox + x
+			var gz := oz + z
+			var wx := gx - HALF
+			var wz := gz - HALF
+			# normal calculada pela grade inteira, sem emenda entre blocos
+			var left := heights[gz * SIZE + maxi(gx - 1, 0)]
+			var right := heights[gz * SIZE + mini(gx + 1, SIZE - 1)]
+			var up := heights[maxi(gz - 1, 0) * SIZE + gx]
+			var down := heights[mini(gz + 1, SIZE - 1) * SIZE + gx]
+			st.set_normal(Vector3(left - right, 2.0, up - down).normalized())
+			st.set_color(Color(_path_amount(wx, wz), 0, 0))
+			st.set_uv(Vector2(gx, gz) * 0.28)
+			st.add_vertex(Vector3(wx, heights[gz * SIZE + gx], wz))
+	for z in cells:
+		for x in cells:
+			var i := z * row + x
+			for idx in [i, i + 1, i + row, i + 1, i + row + 1, i + row]:
+				st.add_index(idx)
+	st.generate_tangents()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = terrain_mat
+	add_child(mi)
 
 func _water() -> void:
 	var mi := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(124, 124)
-	plane.subdivide_width = 96
-	plane.subdivide_depth = 96
+	plane.size = Vector2(252, 252)
+	plane.subdivide_width = 160
+	plane.subdivide_depth = 160
 	mi.mesh = plane
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/water.gdshader")
 	mi.material_override = mat
 	mi.position.y = WATER_Y
 	add_child(mi)
-	for p: Vector2 in [LAKE, Vector2(_river_x(-20.0), -20.0), Vector2(_river_x(25.0), 25.0)]:
+	for p: Vector2 in [LAKE, LAKE2, Vector2(_river_x(-20.0), -20.0), Vector2(_river_x(25.0), 25.0)]:
 		var a := AudioStreamPlayer3D.new()
 		a.stream = Sfx.water_stream()
 		a.max_distance = 28.0
@@ -178,11 +201,11 @@ func pbr(role: String, color: Color, scale: float) -> StandardMaterial3D:
 
 func _spot(min_h: float = 0.6) -> Vector3:
 	for attempt in 200:
-		var x := rng.randf_range(-50.0, 50.0)
-		var z := rng.randf_range(-50.0, 50.0)
+		var x := rng.randf_range(-116.0, 116.0)
+		var z := rng.randf_range(-116.0, 116.0)
 		var h := height(x, z)
 		var p := Vector2(x, z)
-		if h > min_h and _path_amount(x, z) < 0.1 and p.length() > 5.0 and p.distance_to(CABIN) > 8.0 and p.distance_to(CAVE) > 9.0 and p.distance_to(CAMP) > 7.0:
+		if h > min_h and _path_amount(x, z) < 0.1 and p.length() > 5.0 and p.distance_to(CABIN) > 8.0 and p.distance_to(CAVE) > 9.0 and p.distance_to(CAMP) > 7.0 and p.distance_to(PLANE) > 9.0 and p.distance_to(TOWER) > 9.0 and p.distance_to(RUINS) > 12.0:
 			return Vector3(x, h, z)
 	return Vector3(8, height(8, 8), 8)
 
@@ -201,7 +224,7 @@ func _trees() -> void:
 	foliage_mat.set_shader_parameter("leaf_tex", load("res://textures/foliage_cor.png"))
 	foliage_mat.set_shader_parameter("use_tex", true)
 	foliage_mat.set_shader_parameter("wind", 0.15)
-	for i in 150:
+	for i in 520:
 		var pos := _spot()
 		var kind := rng.randi_range(0, 5)
 		var body := StaticBody3D.new()
@@ -209,6 +232,7 @@ func _trees() -> void:
 		body.rotation.y = rng.randf() * TAU
 		body.scale = Vector3.ONE * rng.randf_range(0.75, 1.3)
 		var trunk := _mesh_instance("res://models/tree%d_wood.obj" % kind, birch if kind == 5 else bark)
+		trunk.visibility_range_end = 140.0
 		body.add_child(trunk)
 		var leaves := _mesh_instance("res://models/tree%d_leaves.obj" % kind, foliage_mat)
 		leaves.visibility_range_end = 100.0
@@ -240,7 +264,7 @@ func _grass(density: float) -> void:
 	mat.set_shader_parameter("base_color", Color(0.24, 0.36, 0.12))
 	mat.set_shader_parameter("wind", 1.0)
 	var chunks: Dictionary = {}
-	for i in int(12000 * density):
+	for i in int(36000 * density):
 		var p := _spot(0.5)
 		var key := Vector2i(floori(p.x / 16.0), floori(p.z / 16.0))
 		if not chunks.has(key):
@@ -320,13 +344,13 @@ func _resource(tipo: String, node: Node3D, pos: Vector3) -> void:
 	resources.append({"node": node, "tipo": tipo, "respawn": 0.0})
 
 func _props() -> void:
-	for i in 45:
-		_resource("pedra", model("rock", i, rng.randf_range(0.5, 1.1), Color(0.4, 0.4, 0.4)), _spot(0.2))
-	for i in 25:
-		_place(model("rock", i + 2, rng.randf_range(2.0, 4.5), Color(0.35, 0.35, 0.33)), _spot(0.0) - Vector3(0, 0.3, 0))
 	for i in 140:
+		_resource("pedra", model("rock", i, rng.randf_range(0.5, 1.1), Color(0.4, 0.4, 0.4)), _spot(0.2))
+	for i in 75:
+		_place(model("rock", i + 2, rng.randf_range(2.0, 4.5), Color(0.35, 0.35, 0.33)), _spot(0.0) - Vector3(0, 0.3, 0))
+	for i in 380:
 		_place(model("plant", i, rng.randf_range(0.6, 1.3), Color(0.15, 0.32, 0.1)), _spot())
-	for i in 40:
+	for i in 100:
 		var bush := model("plant", i, 1.1, Color(0.15, 0.3, 0.12))
 		for k in 7:
 			var berry := MeshInstance3D.new()
@@ -340,11 +364,11 @@ func _props() -> void:
 			berry.position = Vector3(rng.randf_range(-0.35, 0.35), rng.randf_range(0.35, 0.75), rng.randf_range(-0.35, 0.35))
 			bush.add_child(berry)
 		_resource("arbusto", bush, _spot())
-	for i in 35:
+	for i in 90:
 		_resource("cogumelo", _mushrooms(), _spot())
-	for i in 45:
+	for i in 120:
 		_resource("galho", model("branch", i, 0.9, Color(0.4, 0.28, 0.16)), _spot())
-	for i in 12:
+	for i in 30:
 		_place(model("stump", i, 1.2, Color(0.35, 0.24, 0.14)), _spot())
 		_place(model("log", i, 3.0, Color(0.35, 0.24, 0.14)), _spot())
 
@@ -629,6 +653,9 @@ func _landmarks() -> void:
 		_place(model("log", 0, 2.4, Color(0.3, 0.2, 0.12)), b + Vector3(1.8, 0, 0))
 		_place(model("log", 1, 2.4, Color(0.3, 0.2, 0.12)), b + Vector3(-1.8, 0, 0.5))
 	_waterfall()
+	_plane_wreck()
+	_tower()
+	_ruins()
 
 func _waterfall() -> void:
 	var x := _river_x(FALLS_Z)
@@ -659,3 +686,154 @@ func _waterfall() -> void:
 	sound.autoplay = true
 	sound.position = base + Vector3(0, 2, 0)
 	add_child(sound)
+
+func _prop(mesh: Mesh, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	add_child(mi)
+
+func _crate(id: String, pos: Vector3) -> void:
+	var node := Node3D.new()
+	node.position = pos
+	var wood := pbr("oldwood", Color(0.4, 0.3, 0.2), 1.0)
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.75, 0.6, 0.2)
+	metal.metallic = 0.7
+	metal.roughness = 0.4
+	for part: Array in [[Vector3(0.8, 0.5, 0.55), Vector3(0, 0.25, 0), wood], [Vector3(0.84, 0.07, 0.59), Vector3(0, 0.42, 0), metal], [Vector3(0.1, 0.14, 0.03), Vector3(0, 0.36, 0.29), metal]]:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = part[0]
+		mi.mesh = box
+		mi.material_override = part[2]
+		mi.position = part[1]
+		node.add_child(mi)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.8, 0.35)
+	light.omni_range = 3.0
+	light.position.y = 0.9
+	node.add_child(light)
+	add_child(node)
+	crates[id] = node
+
+# Abre a caixa ao lado; devolve o identificador ou "".
+func take_crate(pos: Vector3) -> String:
+	for id: String in crates:
+		var node := crates[id] as Node3D
+		if node.position.distance_to(pos) < 2.4:
+			node.queue_free()
+			crates.erase(id)
+			return id
+	return ""
+
+# O avião em que o personagem caiu.
+func _plane_wreck() -> void:
+	var p := Vector3(PLANE.x, height(PLANE.x, PLANE.y), PLANE.y)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.72, 0.73, 0.7)
+	paint.metallic = 0.6
+	paint.roughness = 0.45
+	paint.normal_enabled = true
+	paint.normal_texture = tex("rock", "normal")
+	paint.normal_scale = 0.15
+	paint.uv1_triplanar = true
+	var red := paint.duplicate() as StandardMaterial3D
+	red.albedo_color = Color(0.55, 0.09, 0.06)
+	var fuselage := CylinderMesh.new()
+	fuselage.top_radius = 1.15
+	fuselage.bottom_radius = 1.05
+	fuselage.height = 6.5
+	_prop(fuselage, paint, p + Vector3(0, 0.95, 0), Vector3(0, 0, PI / 2.0))
+	var nose := CylinderMesh.new()
+	nose.top_radius = 0.2
+	nose.bottom_radius = 1.15
+	nose.height = 1.8
+	_prop(nose, red, p + Vector3(-4.1, 0.95, 0), Vector3(0, 0, PI / 2.0))
+	var tail := CylinderMesh.new()
+	tail.top_radius = 0.3
+	tail.bottom_radius = 1.0
+	tail.height = 3.0
+	_prop(tail, paint, p + Vector3(5.6, 1.6, 1.0), Vector3(0, 0.4, -PI / 2.0 + 0.3))
+	var wing := BoxMesh.new()
+	wing.size = Vector3(1.7, 0.14, 6.0)
+	_prop(wing, paint, p + Vector3(-0.5, 1.5, 3.4), Vector3(0.14, 0, 0))
+	_prop(wing, paint, p + Vector3(1.5, 0.35, -5.6), Vector3(-0.06, 0.6, 0.03))
+	var fin := BoxMesh.new()
+	fin.size = Vector3(1.0, 1.9, 0.1)
+	_prop(fin, red, p + Vector3(6.5, 3.0, 1.4), Vector3(0, 0.4, -0.25))
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.05, 0.1, 0.14)
+	glass.metallic = 0.9
+	glass.roughness = 0.1
+	var window := BoxMesh.new()
+	window.size = Vector3(0.5, 0.45, 2.34)
+	for i in 4:
+		_prop(window, glass, p + Vector3(-2.2 + i * 1.2, 1.25, 0))
+	var body := StaticBody3D.new()
+	body.position = p + Vector3(0, 0.95, 0)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(8.5, 2.0, 2.2)
+	cs.shape = shape
+	body.add_child(cs)
+	add_child(body)
+	var smoke := _particles(Color(0.12, 0.12, 0.12, 0.4), 30, 5.0, 1.8, 1.2, false)
+	smoke.position = p + Vector3(-1.0, 2.0, 0)
+	add_child(smoke)
+	_crate("aviao", p + Vector3(-1.0, 0.0, 2.2))
+
+# Torre de vigia: rampa até a plataforma.
+func _tower() -> void:
+	var b := Vector3(TOWER.x, height(TOWER.x, TOWER.y), TOWER.y)
+	var wood := pbr("oldwood", Color(0.3, 0.22, 0.14), 0.8)
+	for x: float in [-2.0, 2.0]:
+		for z: float in [-2.0, 2.0]:
+			_solid_box(Vector3(0.35, 7.0, 0.35), b + Vector3(x, 3.5, z), wood)
+	_solid_box(Vector3(5.0, 0.25, 5.0), b + Vector3(0, 7.0, 0), wood)
+	for x: float in [-2.45, 2.45]:
+		_solid_box(Vector3(0.12, 1.0, 5.0), b + Vector3(x, 7.6, 0), wood)
+	_solid_box(Vector3(5.0, 1.0, 0.12), b + Vector3(0, 7.6, -2.45), wood)
+	# rampa de 7 m de altura por 12 m de comprimento
+	var ramp := StaticBody3D.new()
+	ramp.position = b + Vector3(0, 3.45, 8.5)
+	ramp.rotation.x = atan2(7.05, 12.0)
+	var size := Vector3(1.8, 0.2, sqrt(12.0 * 12.0 + 7.05 * 7.05))
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	mi.material_override = wood
+	ramp.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	ramp.add_child(cs)
+	add_child(ramp)
+	_crate("torre", b + Vector3(-1.2, 7.13, -1.4))
+
+# Ruínas de pedra guardadas por ursos.
+func _ruins() -> void:
+	var b := Vector3(RUINS.x, height(RUINS.x, RUINS.y), RUINS.y)
+	var stone := pbr("cave", Color(0.4, 0.38, 0.34), 0.5)
+	stone.albedo_color = Color(1.5, 1.4, 1.2)
+	for i in 14:
+		var a := i * TAU / 14.0
+		if i == 3 or i == 4:
+			continue
+		var h := rng.randf_range(1.2, 4.0)
+		_solid_box(Vector3(2.4, h, 0.7), b + Vector3(cos(a) * 7.0, h / 2.0 - 0.2, sin(a) * 7.0), stone, -a + PI / 2.0)
+	for i in 4:
+		var column := CylinderMesh.new()
+		column.top_radius = 0.35
+		column.bottom_radius = 0.45
+		column.height = rng.randf_range(2.0, 4.5)
+		var at := b + Vector3(-2.5 + (i % 2) * 5.0, column.height / 2.0, -2.5 + (i / 2) * 5.0)
+		_prop(column, stone, at)
+	for i in 8:
+		_boulder(b + Vector3(rng.randf_range(-9, 9), -0.2, rng.randf_range(-9, 9)), 1.2, i)
+	_crate("ruinas1", b + Vector3(0, 0, 0))
+	_crate("ruinas2", b + Vector3(-4.0, 0, 3.0))
