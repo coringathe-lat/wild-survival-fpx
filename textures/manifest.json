@@ -1,0 +1,69 @@
+{
+ "textures": {
+  "grass": {
+   "albedo": "res://textures/grass_cor.png",
+   "normal": "res://textures/grass_normal.png",
+   "rough": "res://textures/grass_rugosidade.png"
+  },
+  "dirt": {
+   "albedo": "res://textures/dirt_cor.png",
+   "normal": "res://textures/dirt_normal.png",
+   "rough": "res://textures/dirt_rugosidade.png"
+  },
+  "rock": {
+   "albedo": "res://textures/rock_cor.png",
+   "normal": "res://textures/rock_normal.png",
+   "rough": "res://textures/rock_rugosidade.png"
+  },
+  "sand": {
+   "albedo": "res://textures/sand_cor.png",
+   "normal": "res://textures/sand_normal.png",
+   "rough": "res://textures/sand_rugosidade.png"
+  },
+  "bark": {
+   "albedo": "res://textures/bark_cor.png",
+   "normal": "res://textures/bark_normal.png",
+   "rough": "res://textures/bark_rugosidade.png"
+  },
+  "wood": {
+   "albedo": "res://textures/wood_cor.png",
+   "normal": "res://textures/wood_normal.png",
+   "rough": "res://textures/wood_rugosidade.png"
+  },
+  "cloth": {
+   "albedo": "res://textures/cloth_cor.png",
+   "normal": "res://textures/cloth_normal.png",
+   "rough": "res://textures/cloth_rugosidade.png"
+  },
+  "fur": {
+   "albedo": "res://textures/fur_cor.png",
+   "normal": "res://textures/fur_normal.png",
+   "rough": "res://textures/fur_rugosidade.png"
+  },
+  "leaves": {
+   "albedo": "res://textures/leaves_cor.png",
+   "normal": "res://textures/leaves_normal.png",
+   "rough": "res://textures/leaves_rugosidade.png"
+  },
+  "cave": {
+   "albedo": "res://textures/cave_cor.png",
+   "normal": "res://textures/cave_normal.png",
+   "rough": "res://textures/cave_rugosidade.png"
+  },
+  "mud": {
+   "albedo": "res://textures/mud_cor.png",
+   "normal": "res://textures/mud_normal.png",
+   "rough": "res://textures/mud_rugosidade.png"
+  },
+  "oldwood": {
+   "albedo": "res://textures/oldwood_cor.png",
+   "normal": "res://textures/oldwood_normal.png",
+   "rough": "res://textures/oldwood_rugosidade.png"
+  },
+  "birch": {
+   "albedo": "res://textures/birch_cor.png",
+   "normal": "res://textures/birch_normal.png",
+   "rough": "res://textures/birch_rugosidade.png"
+  }
+ }
+}

@@ -1,0 +1,573 @@
+class_name World
+extends Node3D
+
+const SIZE := 129
+const HALF := 64.0
+const WATER_Y := 0.0
+const LAKE := Vector2(22.0, 18.0)
+const CABIN := Vector2(-38.0, -30.0)
+const CAVE := Vector2(36.0, -36.0)
+const CAMP := Vector2(-35.0, 32.0)
+const FALLS_Z := -44.0
+
+var manifest: Dictionary = {}
+var heights := PackedFloat32Array()
+var resources: Array[Dictionary] = []
+var fires: Array[Node3D] = []
+var terrain_mat: ShaderMaterial
+var foliage_mat: ShaderMaterial
+var chips: CPUParticles3D
+var rng := RandomNumberGenerator.new()
+var noise := FastNoiseLite.new()
+
+func build(density: float) -> void:
+	rng.seed = 2026
+	noise.seed = 2026
+	noise.frequency = 0.025
+	# texturas do projeto primeiro; as baixadas na geração do APK substituem por papel
+	manifest = {"textures": {}, "models": {}}
+	for path: String in ["res://textures/manifest.json", "res://assets/manifest.json"]:
+		if FileAccess.file_exists(path):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if parsed is Dictionary:
+				(manifest.textures as Dictionary).merge(parsed.get("textures", {}), true)
+				(manifest.models as Dictionary).merge(parsed.get("models", {}), true)
+	_terrain()
+	_water()
+	_trees()
+	_grass(density)
+	_props()
+	_landmarks()
+
+func _river_x(z: float) -> float:
+	return -18.0 + sin(z * 0.07) * 9.0
+
+func _path_amount(x: float, z: float) -> float:
+	var a := absf(z - sin(x * 0.08) * 7.0)
+	var b := absf(x - 6.0 - sin(z * 0.1) * 5.0)
+	return 1.0 - smoothstep(0.8, 2.6, minf(a, b))
+
+func _height_at_grid(x: float, z: float) -> float:
+	var h := 2.0 + noise.get_noise_2d(x, z) * 4.0
+	var river := 1.0 - smoothstep(2.0, 7.0, absf(x - _river_x(z)))
+	h = lerpf(h, -1.2, river)
+	var lake := 1.0 - smoothstep(9.0, 17.0, Vector2(x, z).distance_to(LAKE))
+	h = lerpf(h, -2.0, lake)
+	for site: Vector2 in [CABIN, CAVE, CAMP]:
+		h = lerpf(h, 1.6, 1.0 - smoothstep(6.0, 11.0, Vector2(x, z).distance_to(site)))
+	# borda montanhosa: limite físico do mapa
+	var edge := smoothstep(52.0, 63.0, maxf(absf(x), absf(z)))
+	return h + edge * 14.0
+
+func height(x: float, z: float) -> float:
+	var gx := clampf(x + HALF, 0.0, SIZE - 1.001)
+	var gz := clampf(z + HALF, 0.0, SIZE - 1.001)
+	var ix := int(gx)
+	var iz := int(gz)
+	var fx := gx - ix
+	var fz := gz - iz
+	var top := lerpf(heights[iz * SIZE + ix], heights[iz * SIZE + ix + 1], fx)
+	var bottom := lerpf(heights[(iz + 1) * SIZE + ix], heights[(iz + 1) * SIZE + ix + 1], fx)
+	return lerpf(top, bottom, fz)
+
+func tex(role: String, key: String) -> Texture2D:
+	var t: Dictionary = manifest.get("textures", {}).get(role, {})
+	if t.has(key):
+		return load(t[key]) as Texture2D
+	return null
+
+func _flat(color: Color) -> Texture2D:
+	var img := Image.create(4, 4, false, Image.FORMAT_RGB8)
+	img.fill(color)
+	return ImageTexture.create_from_image(img)
+
+func _terrain() -> void:
+	heights.resize(SIZE * SIZE)
+	for z in SIZE:
+		for x in SIZE:
+			heights[z * SIZE + x] = _height_at_grid(x - HALF, z - HALF)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for z in SIZE:
+		for x in SIZE:
+			st.set_color(Color(_path_amount(x - HALF, z - HALF), 0, 0))
+			st.set_uv(Vector2(x, z) * 0.28)
+			st.add_vertex(Vector3(x - HALF, heights[z * SIZE + x], z - HALF))
+	for z in SIZE - 1:
+		for x in SIZE - 1:
+			var i := z * SIZE + x
+			for idx in [i, i + 1, i + SIZE, i + 1, i + SIZE + 1, i + SIZE]:
+				st.add_index(idx)
+	st.generate_normals()
+	st.generate_tangents()
+	terrain_mat = ShaderMaterial.new()
+	terrain_mat.shader = load("res://shaders/terrain.gdshader")
+	var fallback := {"grass": Color(0.2, 0.3, 0.1), "dirt": Color(0.35, 0.25, 0.16), "rock": Color(0.35, 0.35, 0.33), "sand": Color(0.6, 0.52, 0.36), "mud": Color(0.2, 0.15, 0.1)}
+	for role: String in fallback:
+		var t := tex(role, "albedo")
+		terrain_mat.set_shader_parameter(role + "_tex", t if t else _flat(fallback[role]))
+	var n := tex("grass", "normal")
+	if n:
+		terrain_mat.set_shader_parameter("grass_normal", n)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = terrain_mat
+	add_child(mi)
+
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var hm := HeightMapShape3D.new()
+	hm.map_width = SIZE
+	hm.map_depth = SIZE
+	hm.map_data = heights
+	shape.shape = hm
+	body.add_child(shape)
+	add_child(body)
+	# paredes invisíveis
+	for d: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		var wall := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(2 if d.x != 0 else 130, 60, 2 if d.z != 0 else 130)
+		cs.shape = box
+		wall.add_child(cs)
+		wall.position = d * 62.0
+		add_child(wall)
+
+func _water() -> void:
+	var mi := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(124, 124)
+	plane.subdivide_width = 96
+	plane.subdivide_depth = 96
+	mi.mesh = plane
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/water.gdshader")
+	mi.material_override = mat
+	mi.position.y = WATER_Y
+	add_child(mi)
+	for p: Vector2 in [LAKE, Vector2(_river_x(-20.0), -20.0), Vector2(_river_x(25.0), 25.0)]:
+		var a := AudioStreamPlayer3D.new()
+		a.stream = Sfx.water_stream()
+		a.max_distance = 28.0
+		a.volume_db = -8.0
+		a.autoplay = true
+		a.position = Vector3(p.x, 0.3, p.y)
+		add_child(a)
+
+func pbr(role: String, color: Color, scale: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	var a := tex(role, "albedo")
+	if a:
+		m.albedo_texture = a
+	else:
+		m.albedo_color = color
+	var n := tex(role, "normal")
+	if n:
+		m.normal_enabled = true
+		m.normal_texture = n
+	var r := tex(role, "rough")
+	if r:
+		m.roughness_texture = r
+	m.uv1_scale = Vector3(scale, scale, scale)
+	# projeção triplanar evita textura esticada em caixas e rochas
+	m.uv1_triplanar = role != "bark"
+	return m
+
+func _spot(min_h: float = 0.6) -> Vector3:
+	for attempt in 200:
+		var x := rng.randf_range(-50.0, 50.0)
+		var z := rng.randf_range(-50.0, 50.0)
+		var h := height(x, z)
+		var p := Vector2(x, z)
+		if h > min_h and _path_amount(x, z) < 0.1 and p.length() > 5.0 and p.distance_to(CABIN) > 8.0 and p.distance_to(CAVE) > 9.0 and p.distance_to(CAMP) > 7.0:
+			return Vector3(x, h, z)
+	return Vector3(8, height(8, 8), 8)
+
+func _mesh_instance(path: String, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = load(path) as Mesh
+	mi.material_override = mat
+	return mi
+
+func _trees() -> void:
+	var bark := pbr("bark", Color(0.27, 0.18, 0.11), 1.0)
+	var birch := pbr("birch", Color(0.8, 0.78, 0.72), 1.0)
+	birch.uv1_triplanar = false
+	foliage_mat = ShaderMaterial.new()
+	foliage_mat.shader = load("res://shaders/foliage.gdshader")
+	foliage_mat.set_shader_parameter("leaf_tex", load("res://textures/foliage_cor.png"))
+	foliage_mat.set_shader_parameter("use_tex", true)
+	foliage_mat.set_shader_parameter("wind", 0.15)
+	for i in 150:
+		var pos := _spot()
+		var kind := rng.randi_range(0, 5)
+		var body := StaticBody3D.new()
+		body.position = pos
+		body.rotation.y = rng.randf() * TAU
+		body.scale = Vector3.ONE * rng.randf_range(0.75, 1.3)
+		var trunk := _mesh_instance("res://models/tree%d_wood.obj" % kind, birch if kind == 5 else bark)
+		body.add_child(trunk)
+		var leaves := _mesh_instance("res://models/tree%d_leaves.obj" % kind, foliage_mat)
+		leaves.visibility_range_end = 100.0
+		body.add_child(leaves)
+		var cs := CollisionShape3D.new()
+		var cap := CylinderShape3D.new()
+		cap.radius = 0.3
+		cap.height = 3.0
+		cs.shape = cap
+		cs.position.y = 1.5
+		body.add_child(cs)
+		add_child(body)
+		resources.append({"node": body, "tipo": "arvore", "respawn": 0.0})
+
+func _grass(density: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for blade in 7:
+		var base := Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
+		var side := Vector3(0.025, 0, 0).rotated(Vector3.UP, rng.randf() * TAU)
+		var tip := base + Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0.25, 0.5), rng.randf_range(-0.12, 0.12))
+		for v: Vector3 in [base - side, base + side, tip]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(0.083, 0.0625))
+			st.add_vertex(v)
+	var blade_mesh := st.commit()
+	var mat := ShaderMaterial.new()
+	mat.shader = foliage_mat.shader
+	mat.set_shader_parameter("base_color", Color(0.24, 0.36, 0.12))
+	mat.set_shader_parameter("wind", 1.0)
+	var chunks: Dictionary = {}
+	for i in int(12000 * density):
+		var p := _spot(0.5)
+		var key := Vector2i(floori(p.x / 16.0), floori(p.z / 16.0))
+		if not chunks.has(key):
+			chunks[key] = []
+		(chunks[key] as Array).append(p)
+	for key: Vector2i in chunks:
+		var points: Array = chunks[key]
+		var center := Vector3(key.x * 16.0 + 8.0, 0, key.y * 16.0 + 8.0)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = blade_mesh
+		mm.instance_count = points.size()
+		for i in points.size():
+			var at: Vector3 = points[i]
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), at - center))
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.material_override = mat
+		node.position = center
+		node.visibility_range_end = 45.0
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+
+func _merged_aabb(node: Node, xform: Transform3D, out: Array[AABB]) -> void:
+	var t := xform
+	if node is Node3D:
+		t = xform * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		out.append(t * mi.get_aabb())
+		mi.visibility_range_end = 60.0
+	for c in node.get_children():
+		_merged_aabb(c, t, out)
+
+# Modelo baixado, redimensionado para "size" metros; usa forma simples se não houver.
+func model(role: String, index: int, size: float, color: Color) -> Node3D:
+	var holder := Node3D.new()
+	var list: Array = manifest.get("models", {}).get(role, [])
+	if not list.is_empty():
+		var scene := load(list[index % list.size()]) as PackedScene
+		if scene:
+			var inst := scene.instantiate() as Node3D
+			var boxes: Array[AABB] = []
+			_merged_aabb(inst, Transform3D.IDENTITY, boxes)
+			if not boxes.is_empty():
+				var box := boxes[0]
+				for b in boxes:
+					box = box.merge(b)
+				var k := size / maxf(box.get_longest_axis_size(), 0.01)
+				inst.scale *= k
+				inst.position = -Vector3(box.get_center().x, box.position.y, box.get_center().z) * k
+				holder.add_child(inst)
+				return holder
+	if role == "rock":
+		var stone := _mesh_instance("res://models/rock%d.obj" % (index % 8), pbr("rock", color, 0.8))
+		stone.scale = Vector3.ONE * size * 0.5
+		stone.visibility_range_end = 80.0
+		holder.add_child(stone)
+		return holder
+	var mi := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = size / 2.0
+	sphere.height = size * 0.6
+	mi.mesh = sphere
+	mi.position.y = size * 0.2
+	mi.material_override = pbr("rock" if role == "rock" else "wood", color, 1.0)
+	holder.add_child(mi)
+	return holder
+
+func _place(node: Node3D, pos: Vector3) -> void:
+	node.position = pos
+	node.rotation.y = rng.randf() * TAU
+	add_child(node)
+
+func _resource(tipo: String, node: Node3D, pos: Vector3) -> void:
+	_place(node, pos)
+	resources.append({"node": node, "tipo": tipo, "respawn": 0.0})
+
+func _props() -> void:
+	for i in 45:
+		_resource("pedra", model("rock", i, rng.randf_range(0.5, 1.1), Color(0.4, 0.4, 0.4)), _spot(0.2))
+	for i in 25:
+		_place(model("rock", i + 2, rng.randf_range(2.0, 4.5), Color(0.35, 0.35, 0.33)), _spot(0.0) - Vector3(0, 0.3, 0))
+	for i in 140:
+		_place(model("plant", i, rng.randf_range(0.6, 1.3), Color(0.15, 0.32, 0.1)), _spot())
+	for i in 40:
+		var bush := model("plant", i, 1.1, Color(0.15, 0.3, 0.12))
+		for k in 7:
+			var berry := MeshInstance3D.new()
+			var s := SphereMesh.new()
+			s.radius = 0.05
+			s.height = 0.1
+			berry.mesh = s
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.7, 0.08, 0.2)
+			berry.material_override = m
+			berry.position = Vector3(rng.randf_range(-0.35, 0.35), rng.randf_range(0.35, 0.75), rng.randf_range(-0.35, 0.35))
+			bush.add_child(berry)
+		_resource("arbusto", bush, _spot())
+	for i in 35:
+		_resource("cogumelo", _mushrooms(), _spot())
+	for i in 45:
+		_resource("galho", model("branch", i, 0.9, Color(0.4, 0.28, 0.16)), _spot())
+	for i in 12:
+		_place(model("stump", i, 1.2, Color(0.35, 0.24, 0.14)), _spot())
+		_place(model("log", i, 3.0, Color(0.35, 0.24, 0.14)), _spot())
+
+func _mushrooms() -> Node3D:
+	var group := Node3D.new()
+	var stem := StandardMaterial3D.new()
+	stem.albedo_color = Color(0.82, 0.77, 0.65)
+	var cap := StandardMaterial3D.new()
+	cap.albedo_color = Color(0.55, 0.3, 0.14)
+	cap.roughness = 0.6
+	for i in 3:
+		var h := rng.randf_range(0.1, 0.2)
+		var at := Vector3(rng.randf_range(-0.18, 0.18), 0, rng.randf_range(-0.18, 0.18))
+		var a := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.025
+		cyl.bottom_radius = 0.035
+		cyl.height = h
+		a.mesh = cyl
+		a.material_override = stem
+		a.position = at + Vector3(0, h * 0.5, 0)
+		group.add_child(a)
+		var b := MeshInstance3D.new()
+		var dome := SphereMesh.new()
+		dome.radius = h * 0.55
+		dome.height = h * 0.55
+		dome.is_hemisphere = true
+		b.mesh = dome
+		b.material_override = cap
+		b.position = at + Vector3(0, h, 0)
+		group.add_child(b)
+	return group
+
+func burst(pos: Vector3, color: Color) -> void:
+	if chips == null:
+		chips = _particles(Color.WHITE, 16, 0.6, 0.06, 2.5, false)
+		chips.one_shot = true
+		chips.explosiveness = 1.0
+		chips.spread = 70.0
+		chips.gravity = Vector3(0, -9.0, 0)
+		chips.emitting = false
+		add_child(chips)
+	chips.position = pos
+	chips.color = color
+	(chips.mesh.surface_get_material(0) as StandardMaterial3D).vertex_color_use_as_albedo = true
+	chips.restart()
+
+func shake(node: Node3D) -> void:
+	var t := node.create_tween()
+	t.tween_property(node, "rotation:z", 0.04, 0.06)
+	t.tween_property(node, "rotation:z", -0.025, 0.08)
+	t.tween_property(node, "rotation:z", 0.0, 0.1)
+
+func on_path(pos: Vector3) -> bool:
+	return _path_amount(pos.x, pos.z) > 0.4
+
+func add_campfire(pos: Vector3) -> Node3D:
+	var fire := Node3D.new()
+	fire.position = Vector3(pos.x, height(pos.x, pos.z), pos.z)
+	for i in 8:
+		var stone := model("rock", i, 0.3, Color(0.3, 0.3, 0.3))
+		stone.position = Vector3(cos(i * TAU / 8.0), 0, sin(i * TAU / 8.0)) * 0.55
+		fire.add_child(stone)
+	var wood := pbr("wood", Color(0.3, 0.18, 0.09), 1.0)
+	for i in 3:
+		var stick := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = 0.07
+		c.bottom_radius = 0.07
+		c.height = 0.8
+		stick.mesh = c
+		stick.material_override = wood
+		stick.rotation = Vector3(1.2, i * TAU / 3.0, 0)
+		stick.position.y = 0.15
+		fire.add_child(stick)
+	fire.add_child(_particles(Color(1.0, 0.55, 0.12, 0.85), 40, 0.8, 0.22, 1.4, true))
+	fire.add_child(_particles(Color(0.25, 0.25, 0.25, 0.25), 20, 3.0, 0.5, 1.0, false))
+	fire.add_child(_particles(Color(1.0, 0.7, 0.2, 1.0), 14, 1.6, 0.03, 2.2, true))
+	var light := OmniLight3D.new()
+	light.name = "Luz"
+	light.light_color = Color(1.0, 0.55, 0.2)
+	light.omni_range = 14.0
+	light.light_energy = 2.5
+	light.position.y = 0.9
+	fire.add_child(light)
+	var a := AudioStreamPlayer3D.new()
+	a.stream = Sfx.fire_stream()
+	a.max_distance = 16.0
+	a.autoplay = true
+	fire.add_child(a)
+	add_child(fire)
+	fires.append(fire)
+	return fire
+
+func _particles(color: Color, amount: int, life: float, size: float, speed: float, glow: bool) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_color = color
+	if glow:
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	q.material = m
+	p.mesh = q
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.2
+	p.direction = Vector3.UP
+	p.spread = 12.0
+	p.gravity = Vector3(0, 0.5, 0)
+	p.initial_velocity_min = speed * 0.5
+	p.initial_velocity_max = speed
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.2
+	p.position.y = 0.25
+	return p
+
+func _process(delta: float) -> void:
+	for r in resources:
+		if float(r.respawn) > 0.0:
+			r.respawn = float(r.respawn) - delta
+			if float(r.respawn) <= 0.0:
+				(r.node as Node3D).visible = true
+	for f in fires:
+		(f.get_node("Luz") as OmniLight3D).light_energy = 2.3 + randf() * 0.5
+
+func nearest_resource(pos: Vector3) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 2.4
+	for r in resources:
+		var n := r.node as Node3D
+		if float(r.respawn) > 0.0:
+			continue
+		var d := Vector2(pos.x - n.position.x, pos.z - n.position.z).length()
+		if d < best_d:
+			best_d = d
+			best = r
+	return best
+
+func near_fire(pos: Vector3) -> bool:
+	for f in fires:
+		if f.position.distance_to(pos) < 4.0:
+			return true
+	return false
+
+func _solid_box(size: Vector3, pos: Vector3, mat: Material, turn: float = 0.0) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.rotation.y = turn
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	mi.material_override = mat
+	body.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	body.add_child(cs)
+	add_child(body)
+
+func _boulder(pos: Vector3, size: float, index: int) -> void:
+	_place(model("rock", index, size, Color(0.3, 0.3, 0.29)), pos)
+
+func _landmarks() -> void:
+	var wood := pbr("oldwood", Color(0.25, 0.18, 0.11), 0.7)
+	var rock := pbr("cave", Color(0.2, 0.2, 0.2), 0.4)
+	# cabana abandonada: paredes falhadas e telhado caído de um lado
+	var c := Vector3(CABIN.x, height(CABIN.x, CABIN.y), CABIN.y)
+	for i in 9:
+		var y := 0.15 + i * 0.3
+		_solid_box(Vector3(5.0, 0.27, 0.25), c + Vector3(0, y, -2.5), wood)
+		_solid_box(Vector3(0.25, 0.27, 5.0), c + Vector3(-2.5, y, 0), wood)
+		if i < 5:
+			_solid_box(Vector3(0.25, 0.27, 5.0), c + Vector3(2.5, y, 0), wood)
+		_solid_box(Vector3(1.6, 0.27, 0.25), c + Vector3(-1.7, y, 2.5), wood)
+		_solid_box(Vector3(1.6, 0.27, 0.25), c + Vector3(1.7, y, 2.5), wood)
+	_solid_box(Vector3(3.2, 0.15, 5.6), c + Vector3(-1.3, 3.2, 0), wood)
+	_solid_box(Vector3(1.8, 0.75, 0.9), c + Vector3(-1.2, 0.4, -1.6), wood, 0.2)
+	# caverna: paredes e teto de pedra com entrada voltada para +Z
+	var k := Vector3(CAVE.x, height(CAVE.x, CAVE.y), CAVE.y)
+	_solid_box(Vector3(9.0, 4.5, 1.2), k + Vector3(0, 2.0, -5.0), rock)
+	for side: float in [-1.0, 1.0]:
+		_solid_box(Vector3(1.2, 4.5, 9.0), k + Vector3(side * 4.0, 2.0, -0.5), rock)
+		for i in 4:
+			_boulder(k + Vector3(side * 5.0, -0.3, -4.5 + i * 2.8), 3.8, i)
+	_solid_box(Vector3(9.5, 1.0, 9.5), k + Vector3(0, 4.4, -0.6), rock)
+	for i in 6:
+		_boulder(k + Vector3(-3.5 + (i % 3) * 3.5, 4.2, -3.5 + (i / 3) * 4.0), 4.0, i)
+	# acampamentos antigos
+	for site: Vector2 in [CAMP, CABIN + Vector2(8, 6)]:
+		var b := Vector3(site.x, height(site.x, site.y), site.y)
+		for i in 7:
+			var a := i * TAU / 7.0
+			_boulder(b + Vector3(cos(a) * 0.6, 0, sin(a) * 0.6), 0.35, i)
+		_place(model("log", 0, 2.4, Color(0.3, 0.2, 0.12)), b + Vector3(1.8, 0, 0))
+		_place(model("log", 1, 2.4, Color(0.3, 0.2, 0.12)), b + Vector3(-1.8, 0, 0.5))
+	_waterfall()
+
+func _waterfall() -> void:
+	var x := _river_x(FALLS_Z)
+	var base := Vector3(x, 0, FALLS_Z)
+	var rock := pbr("rock", Color(0.3, 0.3, 0.29), 0.5)
+	_solid_box(Vector3(13.0, 7.0, 4.0), base + Vector3(0, 1.5, -3.0), rock)
+	for i in 10:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		_boulder(base + Vector3(side * (3.5 + (i / 2) * 0.8), -0.5 + (i / 2) * 0.9, -1.5), 3.5, i)
+	for i in 3:
+		var sheet := _particles(Color(0.75, 0.86, 0.92, 0.5), 110, 1.0, 0.35, 0.5, false)
+		sheet.position = base + Vector3((i - 1) * 0.8, 5.0, -0.8)
+		sheet.direction = Vector3(0, 0, 1)
+		sheet.gravity = Vector3(0, -10.0, 0)
+		add_child(sheet)
+	var mist := _particles(Color(0.85, 0.9, 0.95, 0.2), 50, 2.0, 1.0, 0.8, false)
+	mist.position = base + Vector3(0, 0.3, 0.3)
+	add_child(mist)
+	var sound := AudioStreamPlayer3D.new()
+	sound.stream = Sfx.water_stream()
+	sound.max_distance = 40.0
+	sound.volume_db = 2.0
+	sound.autoplay = true
+	sound.position = base + Vector3(0, 2, 0)
+	add_child(sound)

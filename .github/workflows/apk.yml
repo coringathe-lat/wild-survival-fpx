@@ -1,0 +1,61 @@
+name: Gerar APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      GODOT: "4.8-stable"
+      ASSET_RES: "2k"   # "4k" deixa o APK bem maior e mais pesado
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Instalar Godot e templates
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT
+          wget -q $base/Godot_v${GODOT}_linux.x86_64.zip $base/Godot_v${GODOT}_export_templates.tpz
+          unzip -q Godot_v${GODOT}_linux.x86_64.zip && sudo mv Godot_v${GODOT}_linux.x86_64 /usr/local/bin/godot
+          dest=~/.local/share/godot/export_templates/${GODOT/-/.}
+          mkdir -p $dest && unzip -q Godot_v${GODOT}_export_templates.tpz && mv templates/* $dest/
+          rm -rf templates *.tpz *.zip
+      - name: Baixar texturas e modelos
+        continue-on-error: true   # sem download, o jogo usa as texturas do projeto
+        run: python3 tools/fetch_assets.py
+      - name: Configurar Android
+        run: |
+          keytool -genkeypair -keystore $HOME/debug.keystore -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.8.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          EOF
+      - name: Importar e testar o jogo
+        run: |
+          godot --headless --path . --import
+          godot --headless --path . --script res://tools/check_scripts.gd
+          timeout 600 godot --headless --path . --quit-after 600 -- --autostart 2>&1 | tee run.log
+          grep -q "AUTOSTART OK" run.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" run.log
+      - name: Exportar APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/wild-survival-fpx.apk
+          ls -lh build/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wild-survival-fpx-apk
+          path: build/*.apk
+          if-no-files-found: error

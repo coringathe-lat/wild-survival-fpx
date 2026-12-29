@@ -1,0 +1,588 @@
+extends Node
+
+const SAVE := "user://save.json"
+const CONFIG := "user://config.json"
+const QUALITY: Array = [
+	{"nome": "BAIXA", "escala": 0.6, "grama": 0.25, "sombra": false, "fps": 30},
+	{"nome": "MÉDIA", "escala": 0.75, "grama": 0.6, "sombra": true, "fps": 30},
+	{"nome": "ALTA", "escala": 0.9, "grama": 1.0, "sombra": true, "fps": 45},
+	{"nome": "ULTRA", "escala": 1.0, "grama": 1.6, "sombra": true, "fps": 60},
+]
+
+var quality := 1
+var volume := 1.0
+var sensitivity := 1.0
+var done: Dictionary = {}
+
+const GOALS: Array = [
+	["machado", "Fabrique um machado (2 galhos, 2 pedras, 2 fibras)"],
+	["fogueira", "Acenda uma fogueira"],
+	["agua", "Consiga água limpa: ferva ou colete da chuva"],
+	["cozinhar", "Asse um cogumelo na fogueira"],
+	["abrigo", "Construa uma barraca, abrigo ou cabana"],
+	["caverna", "Encontre a caverna (nordeste)"],
+	["cabana_velha", "Encontre a cabana abandonada (noroeste)"],
+]
+var menu := CanvasLayer.new()
+var game: Node3D
+var world: World
+var player: Player
+var weather: Weather
+var hud: Hud
+var sfx: Sfx
+var stats: Survival
+var inv: Inventory
+var animals: Animals
+var building: Building
+var chest: Dictionary = {}
+var playing := false
+var paused := false
+var keys_moving := false
+var rain_timer := 0.0
+var autosave := 0.0
+
+func _ready() -> void:
+	get_tree().quit_on_go_back = false
+	var cfg := _read(CONFIG)
+	quality = clampi(int(cfg.get("qualidade", 1)), 0, 3)
+	volume = clampf(float(cfg.get("volume", 1.0)), 0.0, 1.0)
+	sensitivity = clampf(float(cfg.get("sensibilidade", 1.0)), 0.5, 2.0)
+	_apply_volume()
+	add_child(menu)
+	print("WILD SURVIVAL FPX ", ProjectSettings.get_setting("application/config/version"))
+	if "--autostart" in OS.get_cmdline_user_args():
+		_start(false)
+		# teste automático: exercita construção, mochila e salvamento
+		var k := 0
+		for tipo: String in Building.NAMES:
+			building.add(tipo, player.position + Vector3(6 + k * 5, 0, 8), 0.0)
+			k += 1
+		for id: String in Items.DATA:
+			inv.add(id, 2)
+		_use("fruta")
+		hud.show_chest(inv, {"pedra": 1})
+		hud.show_backpack(inv)
+		building.start("cabana")
+		building.update_ghost(player)
+		player.hands.swing()
+		_save()
+		print("AUTOSTART OK")
+	else:
+		_main_menu()
+
+func _read(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return d if d is Dictionary else {}
+
+func _write(path: String, data: Dictionary) -> void:
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if f == null:
+		push_error("Não foi possível salvar")
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+	DirAccess.rename_absolute(path + ".tmp", path)
+
+func _screen(title: String) -> VBoxContainer:
+	for c in menu.get_children():
+		c.queue_free()
+	var bg := ColorRect.new()
+	bg.color = Color(0.015, 0.025, 0.018)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(center)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = 520
+	box.add_theme_constant_override("separation", 12)
+	center.add_child(box)
+	var logo := TextureRect.new()
+	logo.texture = load("res://icon.svg")
+	logo.custom_minimum_size = Vector2(0, 160)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	box.add_child(logo)
+	var l := Label.new()
+	l.text = title
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 46)
+	l.add_theme_color_override("font_color", Hud.GREEN)
+	box.add_child(l)
+	return box
+
+func _item(box: VBoxContainer, text: String, callback: Callable) -> Button:
+	var b := Hud.button(text)
+	b.pressed.connect(callback)
+	box.add_child(b)
+	return b
+
+func _main_menu() -> void:
+	var box := _screen("WILD SURVIVAL FPX")
+	_item(box, "NOVO JOGO", func() -> void: _start(false))
+	var cont := _item(box, "CONTINUAR", func() -> void: _start(true))
+	cont.disabled = _read(SAVE).is_empty()
+	_item(box, "CONFIGURAÇÕES", _settings)
+	_item(box, "CRÉDITOS", _credits)
+
+func _settings() -> void:
+	var box := _screen("CONFIGURAÇÕES")
+	for i in QUALITY.size():
+		var mark := "● " if i == quality else ""
+		_item(box, mark + str(QUALITY[i].nome), func() -> void:
+			quality = i
+			_save_config()
+			_settings())
+	_item(box, "VOLUME: %d%%" % roundi(volume * 100.0), func() -> void:
+		volume = 0.0 if volume >= 1.0 else volume + 0.25
+		_apply_volume()
+		_save_config()
+		_settings())
+	_item(box, "SENSIBILIDADE: %.2f" % sensitivity, func() -> void:
+		sensitivity = 0.5 if sensitivity >= 2.0 else sensitivity + 0.25
+		_save_config()
+		_settings())
+	_item(box, "VOLTAR", _main_menu)
+
+func _save_config() -> void:
+	_write(CONFIG, {"qualidade": quality, "volume": volume, "sensibilidade": sensitivity})
+
+func _apply_volume() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+
+func _complete(id: String) -> void:
+	if not done.has(id):
+		done[id] = true
+		hud.say("Objetivo concluído!")
+
+func _update_goals() -> void:
+	var p := Vector2(player.position.x, player.position.z)
+	if inv.count("machado") > 0:
+		_complete("machado")
+	if inv.count("agua_limpa") > 0:
+		_complete("agua")
+	if not world.fires.is_empty():
+		_complete("fogueira")
+	if not building.nearest(player.position, ["barraca", "abrigo", "cabana"], 6.0).is_empty():
+		_complete("abrigo")
+	if p.distance_to(World.CAVE) < 4.0:
+		_complete("caverna")
+	if p.distance_to(World.CABIN) < 4.0:
+		_complete("cabana_velha")
+	var text := "Todos os objetivos concluídos. Sobreviva!"
+	for g: Array in GOALS:
+		if not done.has(g[0]):
+			text = "Objetivo: " + str(g[1])
+			break
+	hud.goal.text = text
+	# bússola: -Z é o norte
+	var names: Array[String] = ["N", "NO", "O", "SO", "S", "SE", "L", "NE"]
+	var dir := posmod(roundi(player.rotation.y / (PI / 4.0)), 8)
+	hud.info.text += "   Direção: " + names[dir]
+
+func _credits() -> void:
+	var box := _screen("CRÉDITOS")
+	var l := Label.new()
+	l.text = "WILD SURVIVAL FPX\nTexturas e modelos: Powered by Poly Haven (CC0)\nMotor: Godot Engine (licença MIT)"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(l)
+	_item(box, "VOLTAR", _main_menu)
+
+func _start(load_save: bool) -> void:
+	for c in menu.get_children():
+		c.queue_free()
+	var q: Dictionary = QUALITY[quality]
+	get_viewport().scaling_3d_scale = q.escala
+	Engine.max_fps = q.fps
+	game = Node3D.new()
+	add_child(game)
+	stats = Survival.new()
+	done = {}
+	inv = Inventory.new()
+	world = World.new()
+	game.add_child(world)
+	world.build(q.grama)
+	weather = Weather.new()
+	game.add_child(weather)
+	weather.sun.shadow_enabled = q.sombra
+	animals = Animals.new()
+	game.add_child(animals)
+	animals.setup(world)
+	building = Building.new()
+	building.world = world
+	game.add_child(building)
+	sfx = Sfx.new()
+	game.add_child(sfx)
+	player = Player.new()
+	game.add_child(player)
+	player.position = Vector3(2, world.height(2, 2) + 0.3, 2)
+	hud = Hud.new()
+	game.add_child(hud)
+	hud.player = player
+	player.sensitivity = sensitivity
+	hud.action.connect(_action)
+	hud.use_item.connect(_use)
+	hud.drop_item.connect(_drop)
+	hud.craft.connect(_craft)
+	hud.transfer.connect(_transfer)
+	hud.reorder.connect(_reorder)
+	if load_save:
+		_load()
+	else:
+		hud.say("Colete recursos. Ache água antes que a sede aperte.")
+	playing = true
+
+func _physics_process(delta: float) -> void:
+	if not playing:
+		return
+	if paused:
+		if hud.panel.visible:
+			return
+		paused = false
+	_keyboard()
+	var run_now := player.running(stats)
+	player.move(delta, stats, sfx)
+	weather.tick(delta, player.position, world, sfx)
+	var covered := not building.nearest(player.position, ["barraca", "abrigo", "cabana"], 2.5).is_empty()
+	for site: Vector2 in [World.CAVE, World.CABIN]:
+		if Vector2(player.position.x, player.position.z).distance_to(site) < 3.5:
+			covered = true
+	var rain := 0.0 if covered else weather.chuva
+	stats.tick(delta, run_now, rain, weather.noite() and not covered, world.near_fire(player.position), player.in_water)
+	animals.tick(delta, player.position, run_now, weather.noite())
+	building.update_ghost(player)
+	var tool := ""
+	if weather.noite() and inv.count("tocha") > 0:
+		tool = "tocha"
+	elif inv.count("machado") > 0:
+		tool = "machado"
+	elif inv.count("picareta") > 0:
+		tool = "picareta"
+	if tool != str(player.hands.get_meta("tool", "")):
+		player.hands.set_meta("tool", tool)
+		player.hands.set_tool(tool)
+	hud.refresh(stats, weather, delta)
+	_update_goals()
+	# descanso: agachado e parado recupera energia mais rápido
+	if player.crouch and player.move_input.length() < 0.1:
+		stats.energia = minf(stats.energia + 7.0 * delta, 100.0)
+	player.step_pitch = 0.75 if world.on_path(player.position) else 1.15
+	autosave += delta
+	if autosave > 30.0:
+		autosave = 0.0
+		_save()
+	if stats.saude <= 0.0:
+		_death()
+
+func _death() -> void:
+	playing = false
+	DirAccess.remove_absolute(SAVE)
+	game.queue_free()
+	var box := _screen("VOCÊ NÃO SOBREVIVEU")
+	_item(box, "MENU PRINCIPAL", _main_menu)
+
+func _action(id: String) -> void:
+	match id:
+		"pular":
+			player.jump_queued = true
+		"agachar":
+			player.crouch = not player.crouch
+			hud.say("Agachado" if player.crouch else "Em pé")
+		"correr":
+			player.run = not player.run
+			hud.say("Corrida ligada" if player.run else "Corrida desligada")
+		"mochila":
+			hud.show_backpack(inv)
+		"menu":
+			paused = true
+			hud.show_pause()
+		"sair":
+			paused = false
+			_save()
+			playing = false
+			game.queue_free()
+			_main_menu()
+		"pegar":
+			_interact()
+		"girar":
+			building.ghost_turn += PI / 4.0
+		"cancelar":
+			building.cancel()
+			hud.set_building(false)
+		"confirmar":
+			_confirm_build()
+
+func _interact() -> void:
+	var s := building.nearest(player.position, ["cama", "barraca", "cabana", "bau"], 2.5)
+	if s.is_empty():
+		_gather()
+	elif s.tipo == "bau":
+		chest = s
+		hud.show_chest(inv, chest.itens)
+	else:
+		_sleep()
+
+func _sleep() -> void:
+	if stats.sono > 70.0 and not weather.noite():
+		hud.say("Você não está com sono")
+		return
+	weather.hora = fmod(weather.hora + 8.0, 24.0)
+	stats.sono = 100.0
+	stats.energia = 100.0
+	stats.fome = maxf(stats.fome - 15.0, 0.0)
+	stats.sede = maxf(stats.sede - 20.0, 0.0)
+	var fade := ColorRect.new()
+	fade.color = Color.BLACK
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.root.add_child(fade)
+	var t := fade.create_tween()
+	t.tween_interval(0.6)
+	t.tween_property(fade, "modulate:a", 0.0, 1.2)
+	t.tween_callback(fade.queue_free)
+	_save()
+	hud.say("Você dormiu 8 horas. Jogo salvo.")
+
+func _transfer(id: String, store: bool) -> void:
+	var stored: Dictionary = chest.itens
+	if store:
+		if inv.remove(id):
+			stored[id] = int(stored.get(id, 0)) + 1
+	elif int(stored.get(id, 0)) > 0:
+		stored[id] = int(stored[id]) - 1
+		if int(stored[id]) == 0:
+			stored.erase(id)
+		inv.add(id)
+	hud.show_chest(inv, stored)
+
+func _reorder(from_id: String, to_id: String) -> void:
+	if from_id == to_id or not inv.items.has(from_id) or not inv.items.has(to_id):
+		return
+	var keys: Array = inv.items.keys()
+	var a := keys.find(from_id)
+	var b := keys.find(to_id)
+	keys[a] = to_id
+	keys[b] = from_id
+	var sorted: Dictionary = {}
+	for k: String in keys:
+		sorted[k] = inv.items[k]
+	inv.items = sorted
+	hud.show_backpack(inv)
+
+func _gather() -> void:
+	var pos := player.position
+	var r := world.nearest_resource(pos)
+	if not r.is_empty():
+		var msg := ""
+		match r.tipo:
+			"arvore":
+				var n := 2 if inv.count("machado") > 0 else 1
+				inv.add("madeira", n)
+				inv.add("fibra")
+				stats.energia = maxf(stats.energia - 5.0, 0.0)
+				msg = "+%d madeira, +1 fibra" % n
+				r.respawn = 8.0
+			"pedra":
+				var q := 2 if inv.count("picareta") > 0 else 1
+				inv.add("pedra", q)
+				msg = "+%d pedra" % q
+			"cogumelo":
+				inv.add("cogumelo")
+				msg = "+1 cogumelo"
+			"galho":
+				inv.add("galho")
+				msg = "+1 galho"
+			"arbusto":
+				inv.add("fruta", 2)
+				inv.add("fibra")
+				msg = "+2 frutas, +1 fibra"
+		player.hands.swing()
+		player.kick = 0.035
+		var target := r.node as Node3D
+		var chip := Color(0.55, 0.38, 0.2) if r.tipo == "arvore" or r.tipo == "galho" else Color(0.5, 0.5, 0.48)
+		if r.tipo == "arbusto" or r.tipo == "cogumelo":
+			chip = Color(0.25, 0.45, 0.15)
+		world.burst(target.position + Vector3(0, 1.0 if r.tipo == "arvore" else 0.3, 0), chip)
+		if r.tipo == "arvore":
+			world.shake(target)
+		if r.tipo != "arvore":
+			(r.node as Node3D).visible = false
+			r.respawn = 180.0
+		sfx.step.pitch_scale = 1.6
+		sfx.step.play()
+		hud.say(msg)
+		return
+	var near_water := false
+	for o: Vector2 in [Vector2.ZERO, Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
+		if world.height(pos.x + o.x, pos.z + o.y) < World.WATER_Y:
+			near_water = true
+	if near_water:
+		if inv.remove("cantil"):
+			inv.add("agua_suja")
+			hud.say("Cantil cheio (água não tratada)")
+		else:
+			stats.sede = minf(stats.sede + 12.0, 100.0)
+			stats.saude = maxf(stats.saude - 5.0, 0.0)
+			hud.say("Bebeu água não tratada: a saúde caiu")
+	elif weather.chuva > 0.3 and inv.remove("cantil"):
+		inv.add("agua_limpa")
+		hud.say("Cantil cheio com água da chuva")
+	else:
+		hud.say("Nada para pegar aqui")
+
+func _use(id: String) -> void:
+	if id == "agua_suja" and world.near_fire(player.position):
+		inv.remove(id)
+		inv.add("agua_limpa")
+		hud.say("Água fervida")
+	elif id == "cogumelo" and world.near_fire(player.position):
+		inv.remove(id)
+		inv.add("cogumelo_assado")
+		_complete("cozinhar")
+		hud.say("Cogumelo assado")
+	elif inv.remove(id):
+		player.hands.consume(Items.DATA[id].cor)
+		match id:
+			"cogumelo":
+				stats.fome = minf(stats.fome + 5.0, 100.0)
+				stats.saude = maxf(stats.saude - 6.0, 0.0)
+			"cogumelo_assado":
+				stats.fome = minf(stats.fome + 25.0, 100.0)
+			"fruta":
+				stats.fome = minf(stats.fome + 9.0, 100.0)
+				stats.sede = minf(stats.sede + 4.0, 100.0)
+			"agua_suja":
+				stats.sede = minf(stats.sede + 30.0, 100.0)
+				stats.saude = maxf(stats.saude - 15.0, 0.0)
+				inv.add("cantil")
+			"agua_limpa":
+				stats.sede = minf(stats.sede + 45.0, 100.0)
+				inv.add("cantil")
+		hud.say("Usado: " + str(Items.DATA[id].nome))
+	hud.show_backpack(inv)
+
+func _drop(id: String) -> void:
+	inv.remove(id)
+	hud.show_backpack(inv)
+
+func _craft(index: int) -> void:
+	var r: Dictionary = Items.RECIPES[index]
+	if r.get("bancada", false) and building.nearest(player.position, ["bancada"], 3.5).is_empty():
+		hud.panel.visible = false
+		hud.say("Chegue perto de uma bancada de trabalho")
+		return
+	if not inv.can_pay(r.custo):
+		return
+	if r.get("obra", false):
+		# o material só é gasto ao confirmar
+		hud.panel.visible = false
+		building.start(r.saida)
+		building.set_meta("receita", index)
+		hud.set_building(true)
+		hud.say("Verde pode construir. Toque em CONSTRUIR.")
+	else:
+		inv.pay(r.custo)
+		inv.add(r.saida)
+		player.hands.build()
+		hud.show_backpack(inv)
+
+func _confirm_build() -> void:
+	if building.ghost == null:
+		return
+	building.update_ghost(player)
+	if not building.valid:
+		hud.say("Não dá para construir aqui")
+		return
+	var r: Dictionary = Items.RECIPES[int(building.get_meta("receita"))]
+	if not inv.pay(r.custo):
+		return
+	building.add(building.ghost_type, building.ghost.position, building.ghost.rotation.y)
+	building.cancel()
+	hud.set_building(false)
+	player.hands.build()
+	sfx.step.pitch_scale = 0.4
+	sfx.step.play()
+	_save()
+
+func _save() -> void:
+	if stats == null or player == null:
+		return
+	_write(SAVE, {"versao": 1, "stats": stats.to_dict(), "itens": inv.items, "hora": weather.hora,
+		"pos": [player.position.x, player.position.y, player.position.z], "obras": building.to_array(), "objetivos": done})
+
+func _load() -> void:
+	var d := _read(SAVE)
+	if d.is_empty():
+		return
+	stats.from_dict(d.get("stats", {}))
+	var saved: Dictionary = d.get("itens", {})
+	for id: String in saved:
+		if Items.DATA.has(id):
+			inv.add(id, int(saved[id]))
+	weather.hora = float(d.get("hora", 8.0))
+	done = d.get("objetivos", {})
+	var p: Array = d.get("pos", [])
+	if p.size() == 3:
+		player.position = Vector3(p[0], float(p[1]) + 0.1, p[2])
+	for o: Dictionary in d.get("obras", []):
+		if Building.NAMES.has(o.tipo):
+			building.add(o.tipo, Vector3(o.x, 0, o.z), float(o.giro), o.itens)
+
+# Teclado e mouse, para testar no computador.
+func _keyboard() -> void:
+	if OS.has_feature("mobile"):
+		return
+	var v := Vector2(
+		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
+		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+	if v != Vector2.ZERO or keys_moving:
+		player.move_input = v.limit_length(1.0)
+		keys_moving = v != Vector2.ZERO
+	var turn := float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
+	var tilt := float(Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_UP))
+	player.look(Vector2(turn, tilt) * 7.0)
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if not playing or key == null or not key.pressed or key.echo:
+		return
+	match key.physical_keycode:
+		KEY_E:
+			_action("pegar")
+		KEY_SPACE:
+			_action("pular")
+		KEY_C:
+			_action("agachar")
+		KEY_SHIFT:
+			_action("correr")
+		KEY_TAB:
+			if hud.panel.visible:
+				hud.panel.visible = false
+			else:
+				_action("mochila")
+		KEY_ENTER:
+			_action("confirmar")
+		KEY_R:
+			_action("girar")
+		KEY_ESCAPE:
+			_back()
+
+# Botão voltar do Android
+func _back() -> void:
+	if not playing:
+		return
+	if hud.panel.visible:
+		hud.panel.visible = false
+	elif building.ghost:
+		_action("cancelar")
+	else:
+		_action("menu")
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back()
+	# Android: salva ao minimizar
+	if what == NOTIFICATION_APPLICATION_PAUSED and playing:
+		_save()
