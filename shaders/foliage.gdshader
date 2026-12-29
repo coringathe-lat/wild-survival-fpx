@@ -21,6 +21,6 @@ void fragment() {
 		}
 		ALBEDO = t.rgb;
 	} else {
-		ALBEDO = base_color;
+		ALBEDO = base_color * (0.6 + clamp(1.0 - UV.y, 0.0, 1.0) * 0.6);
 	}
 }

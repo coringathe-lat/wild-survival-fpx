@@ -29,6 +29,12 @@ func _draw() -> void:
 		"cogumelo", "cogumelo_assado":
 			draw_rect(Rect2(23, 28, 10, 20), Color(0.85, 0.8, 0.68))
 			draw_colored_polygon(PackedVector2Array([Vector2(8, 30), Vector2(16, 14), Vector2(28, 9), Vector2(40, 14), Vector2(48, 30)]), c)
+		"vara":
+			draw_line(Vector2(8, 48), Vector2(44, 8), c, 4.0)
+			draw_line(Vector2(44, 8), Vector2(46, 40), Color(0.8, 0.8, 0.8), 1.5)
+		"peixe", "peixe_assado":
+			draw_colored_polygon(PackedVector2Array([Vector2(8, 28), Vector2(22, 16), Vector2(38, 24), Vector2(50, 14), Vector2(50, 42), Vector2(38, 32), Vector2(22, 40)]), c)
+			draw_circle(Vector2(18, 26), 2.5, Color.BLACK)
 		"machado", "picareta", "tocha":
 			draw_line(Vector2(14, 48), Vector2(38, 14), Color(0.5, 0.33, 0.18), 6.0)
 			if id == "machado":

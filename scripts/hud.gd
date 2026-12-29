@@ -56,9 +56,13 @@ func _ready() -> void:
 		root.offset_top = safe.position.y * k.y
 		root.offset_right = -(screen.x - safe.end.x) * k.x
 		root.offset_bottom = -(screen.y - safe.end.y) * k.y
+	var back := PanelContainer.new()
+	back.position = Vector2(14, 12)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_theme_stylebox_override("panel", style(Color(0.01, 0.03, 0.02, 0.62), Color(0.36, 0.72, 0.45, 0.35)))
+	root.add_child(back)
 	var box := VBoxContainer.new()
-	box.position = Vector2(24, 20)
-	root.add_child(box)
+	back.add_child(box)
 	for n: String in ["Vida", "Fome", "Sede", "Energia", "Sono", "Temperatura"]:
 		var row := HBoxContainer.new()
 		var l := Label.new()
@@ -95,6 +99,7 @@ func _ready() -> void:
 	_touch_button("correr", "CORRER", Vector2(-340, -230))
 	_touch_button("mochila", "MOCHILA", Vector2(-190, 20), true)
 	_touch_button("menu", "PAUSA", Vector2(-340, 20), true)
+	_touch_button("mapa", "MAPA", Vector2(-490, 20), true)
 	knob.size = Vector2(70, 70)
 	knob.color = Color(0.36, 0.72, 0.45, 0.4)
 	knob.visible = false
@@ -224,6 +229,20 @@ func show_pause() -> void:
 	var out := button("SALVAR E SAIR")
 	out.pressed.connect(func() -> void: action.emit("sair"))
 	list.add_child(out)
+
+func show_map(world: World) -> void:
+	panel.visible = true
+	release()
+	for c in list.get_children():
+		c.queue_free()
+	var close := button("FECHAR")
+	close.pressed.connect(func() -> void: panel.visible = false)
+	list.add_child(close)
+	_title("MAPA  (norte para cima)", 24)
+	var map := MapView.new()
+	map.world = world
+	map.player = player
+	list.add_child(map)
 
 func show_chest(inv: Inventory, stored: Dictionary) -> void:
 	panel.visible = true

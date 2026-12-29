@@ -224,10 +224,10 @@ func _trees() -> void:
 func _grass(density: float) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for blade in 7:
-		var base := Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
-		var side := Vector3(0.025, 0, 0).rotated(Vector3.UP, rng.randf() * TAU)
-		var tip := base + Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0.25, 0.5), rng.randf_range(-0.12, 0.12))
+	for blade in 16:
+		var base := Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
+		var side := Vector3(0.018, 0, 0).rotated(Vector3.UP, rng.randf() * TAU)
+		var tip := base + Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0.16, 0.34), rng.randf_range(-0.12, 0.12))
 		for v: Vector3 in [base - side, base + side, tip]:
 			st.set_normal(Vector3.UP)
 			st.set_uv(Vector2(0.083, 0.0625))
@@ -448,6 +448,14 @@ func _particles(color: Color, amount: int, life: float, size: float, speed: floa
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.albedo_color = color
+	var soft := GradientTexture2D.new()
+	soft.gradient = Gradient.new()
+	soft.gradient.set_color(0, Color.WHITE)
+	soft.gradient.set_color(1, Color(1, 1, 1, 0))
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(0.5, 0.0)
+	m.albedo_texture = soft
 	if glow:
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	q.material = m
@@ -537,6 +545,16 @@ func _landmarks() -> void:
 	_solid_box(Vector3(9.5, 1.0, 9.5), k + Vector3(0, 4.4, -0.6), rock)
 	for i in 6:
 		_boulder(k + Vector3(-3.5 + (i % 3) * 3.5, 4.2, -3.5 + (i / 3) * 4.0), 4.0, i)
+	# rochas cobrindo as paredes e o teto, para parecer formação natural
+	for side: float in [-1.0, 1.0]:
+		for i in 3:
+			_boulder(k + Vector3(side * 4.6, 1.8 + i * 0.9, -4.0 + i * 3.0), 3.4, i + 2)
+			_boulder(k + Vector3(side * (3.9 - i * 0.3), 3.2 + i * 0.5, 3.6 - i * 0.4), 2.8, i + 5)
+	for i in 5:
+		_boulder(k + Vector3(-3.6 + i * 1.8, 3.9, 3.9), 2.9, i)
+		_boulder(k + Vector3(-4.0 + i * 2.0, 1.0, -5.6), 4.6, i + 3)
+		for j in 3:
+			_boulder(k + Vector3(-3.6 + i * 1.8, 4.5, -3.0 + j * 2.6), 3.2, i + j)
 	# acampamentos antigos
 	for site: Vector2 in [CAMP, CABIN + Vector2(8, 6)]:
 		var b := Vector3(site.x, height(site.x, site.y), site.y)

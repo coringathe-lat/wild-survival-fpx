@@ -8,6 +8,9 @@ const DATA: Dictionary = {
 	"fruta": {"nome": "Fruta silvestre", "desc": "Mata a fome e um pouco da sede.", "cor": Color(0.75, 0.15, 0.3), "usar": true},
 	"cogumelo": {"nome": "Cogumelo cru", "desc": "Asse na fogueira antes de comer.", "cor": Color(0.7, 0.5, 0.35), "usar": true},
 	"cogumelo_assado": {"nome": "Cogumelo assado", "desc": "Alimento quente e nutritivo.", "cor": Color(0.45, 0.25, 0.12), "usar": true},
+	"vara": {"nome": "Vara de pesca", "desc": "Toque em AÇÃO perto da água.", "cor": Color(0.55, 0.4, 0.2)},
+	"peixe": {"nome": "Peixe cru", "desc": "Asse na fogueira antes de comer.", "cor": Color(0.55, 0.66, 0.75), "usar": true},
+	"peixe_assado": {"nome": "Peixe assado", "desc": "A melhor refeição da floresta.", "cor": Color(0.7, 0.45, 0.2), "usar": true},
 	"machado": {"nome": "Machado", "desc": "Permite colher o dobro de madeira.", "cor": Color(0.8, 0.8, 0.85)},
 	"cantil": {"nome": "Cantil vazio", "desc": "Recipiente para água.", "cor": Color(0.3, 0.45, 0.35)},
 	"agua_suja": {"nome": "Água não tratada", "desc": "Beber faz mal. Ferva na fogueira.", "cor": Color(0.45, 0.4, 0.2), "usar": true},
@@ -19,6 +22,7 @@ const DATA: Dictionary = {
 # "bancada": true exige uma bancada de trabalho por perto. "obra": abre a pré-visualização.
 const RECIPES: Array = [
 	{"saida": "machado", "custo": {"galho": 2, "pedra": 2, "fibra": 2}},
+	{"saida": "vara", "custo": {"galho": 3, "fibra": 4}},
 	{"saida": "cantil", "custo": {"fibra": 3, "madeira": 1}},
 	{"saida": "tocha", "custo": {"galho": 2, "fibra": 2}},
 	{"saida": "picareta", "custo": {"galho": 2, "pedra": 4, "fibra": 3}, "bancada": true},

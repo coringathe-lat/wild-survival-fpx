@@ -15,13 +15,16 @@ func _ready() -> void:
 	await _view("03_lago", Vector2(22, 36), 0.0, 16.0, 0)
 	await _view("04_cachoeira", Vector2(-18, -30), 0.0, 11.0, 0)
 	await _view("05_caverna", Vector2(36, -24), 0.0, 14.0, 1)
-	await _view("06_cabana", Vector2(-30, -20), 0.75, 17.0, 0)
+	await _view("06_cabana", Vector2(-37, -19), 0.1, 16.0, 0)
 	main.world.add_campfire(Vector3(-35, 0, 29))
 	await _view("07_fogueira_noite", Vector2(-35, 33), 0.0, 22.0, 0)
 	await _view("08_chuva", Vector2(2, 2), 2.5, 13.0, 5)
 	var deer: Node3D = main.animals.list[0].node
 	deer.position = Vector3(2, main.world.height(2, -3), -3)
 	await _view("09_veado", Vector2(2, 2), 0.0, 10.0, 0, 3)
+	main.hud.show_map(main.world)
+	await _shot("11_mapa")
+	main.hud.panel.visible = false
 	for id: String in Items.DATA:
 		main.inv.add(id, 2)
 	main.hud.show_backpack(main.inv)

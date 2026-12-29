@@ -32,6 +32,10 @@ func _ready() -> void:
 	env.sky.sky_material = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.72
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 1.18
 	env.fog_enabled = true
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -82,18 +86,18 @@ func tick(delta: float, focus: Vector3, world: World, sfx: Sfx) -> void:
 	if estado == 6 and randf() < delta * 0.12:
 		flash = 1.0
 	flash = maxf(flash - delta * 5.0, 0.0)
-	sun.light_energy = (0.12 if moon else 1.25 * day) * (1.0 - nuvem * 0.7) + flash * 3.0
+	sun.light_energy = (0.12 if moon else 1.0 * day) * (1.0 - nuvem * 0.7) + flash * 3.0
 	var warm := Color(1.0, 0.62, 0.35).lerp(Color(1.0, 0.95, 0.88), clampf(sin(angle) * 2.0, 0.0, 1.0))
 	sun.light_color = Color(0.45, 0.55, 0.85) if moon else warm
-	var top := Color(0.01, 0.015, 0.045).lerp(Color(0.2, 0.42, 0.72), day)
-	var horizon := Color(0.03, 0.04, 0.08).lerp(Color(0.66, 0.74, 0.82), day)
+	var top := Color(0.01, 0.015, 0.045).lerp(Color(0.14, 0.32, 0.66), day)
+	var horizon := Color(0.03, 0.04, 0.08).lerp(Color(0.5, 0.62, 0.74), day)
 	var grey := Color(0.32, 0.35, 0.38) * (0.15 + day * 0.85)
 	sky.sky_top_color = top.lerp(grey, nuvem)
 	sky.sky_horizon_color = horizon.lerp(grey, nuvem)
 	sky.ground_horizon_color = sky.sky_horizon_color
 	sky.ground_bottom_color = sky.sky_horizon_color * 0.4
 	env.fog_light_color = sky.sky_horizon_color
-	env.ambient_light_energy = 0.4 + day * 0.6
+	env.ambient_light_energy = 0.45 + day * 0.3
 
 	rain.position = focus + Vector3(0, 9, 0)
 	rain.emitting = chuva > 0.05

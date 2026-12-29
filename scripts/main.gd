@@ -37,6 +37,7 @@ var building: Building
 var chest: Dictionary = {}
 var playing := false
 var paused := false
+var fishing := false
 var keys_moving := false
 var rain_timer := 0.0
 var autosave := 0.0
@@ -293,6 +294,9 @@ func _action(id: String) -> void:
 		"correr":
 			player.run = not player.run
 			hud.say("Corrida ligada" if player.run else "Corrida desligada")
+		"mapa":
+			paused = true
+			hud.show_map(world)
 		"mochila":
 			hud.show_backpack(inv)
 		"menu":
@@ -419,7 +423,9 @@ func _gather() -> void:
 		if world.height(pos.x + o.x, pos.z + o.y) < World.WATER_Y:
 			near_water = true
 	if near_water:
-		if inv.remove("cantil"):
+		if inv.count("vara") > 0 and inv.count("cantil") == 0:
+			_fish()
+		elif inv.remove("cantil"):
 			inv.add("agua_suja")
 			hud.say("Cantil cheio (água não tratada)")
 		else:
@@ -432,6 +438,27 @@ func _gather() -> void:
 	else:
 		hud.say("Nada para pegar aqui")
 
+func _fish() -> void:
+	if fishing:
+		return
+	fishing = true
+	hud.say("Pescando... fique parado")
+	player.hands.swing()
+	var from := player.position
+	var current := game
+	await get_tree().create_timer(randf_range(2.5, 5.0)).timeout
+	fishing = false
+	if not playing or current != game:
+		return
+	if player.position.distance_to(from) > 1.0:
+		hud.say("Você se mexeu e o peixe fugiu")
+	elif randf() < 0.65:
+		inv.add("peixe")
+		player.hands.swing()
+		hud.say("Pegou um peixe!")
+	else:
+		hud.say("Nada desta vez")
+
 func _use(id: String) -> void:
 	if id == "agua_suja" and world.near_fire(player.position):
 		inv.remove(id)
@@ -442,12 +469,21 @@ func _use(id: String) -> void:
 		inv.add("cogumelo_assado")
 		_complete("cozinhar")
 		hud.say("Cogumelo assado")
+	elif id == "peixe" and world.near_fire(player.position):
+		inv.remove(id)
+		inv.add("peixe_assado")
+		hud.say("Peixe assado")
 	elif inv.remove(id):
 		player.hands.consume(Items.DATA[id].cor)
 		match id:
 			"cogumelo":
 				stats.fome = minf(stats.fome + 5.0, 100.0)
 				stats.saude = maxf(stats.saude - 6.0, 0.0)
+			"peixe":
+				stats.fome = minf(stats.fome + 10.0, 100.0)
+				stats.saude = maxf(stats.saude - 8.0, 0.0)
+			"peixe_assado":
+				stats.fome = minf(stats.fome + 40.0, 100.0)
 			"cogumelo_assado":
 				stats.fome = minf(stats.fome + 25.0, 100.0)
 			"fruta":

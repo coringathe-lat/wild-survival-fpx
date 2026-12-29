@@ -34,10 +34,16 @@ func _arm(node: Node3D, x: float) -> void:
 	sleeve.radius = 0.055
 	sleeve.height = 0.36
 	_mesh(node, sleeve, Color(0.12, 0.17, 0.12), Vector3(0, -0.03, 0.14), Vector3(PI / 2.0 - 0.25, 0, 0))
-	var hand := SphereMesh.new()
-	hand.radius = 0.05
-	hand.height = 0.11
-	_mesh(node, hand, Color(0.62, 0.43, 0.32), Vector3(0, 0.02, -0.06))
+	var skin := Color(0.55, 0.38, 0.28)
+	var palm := BoxMesh.new()
+	palm.size = Vector3(0.062, 0.03, 0.07)
+	_mesh(node, palm, skin, Vector3(0, 0.015, -0.05))
+	var finger := CapsuleMesh.new()
+	finger.radius = 0.008
+	finger.height = 0.055
+	for i in 4:
+		_mesh(node, finger, skin, Vector3(-0.022 + i * 0.015, 0.012, -0.102), Vector3(PI / 2.0 - 0.2, 0, 0))
+	_mesh(node, finger, skin, Vector3(-signf(x) * 0.04, 0.012, -0.06), Vector3(PI / 2.0, -signf(x) * 0.7, 0))
 
 func set_tool(id: String) -> void:
 	for c in tool_mesh.get_children():
@@ -65,6 +71,11 @@ func set_tool(id: String) -> void:
 		light.light_energy = 1.6
 		light.position = Vector3(0, 0.45, -0.1)
 		tool_mesh.add_child(light)
+
+func _process(_delta: float) -> void:
+	var busy := tween != null and tween.is_running()
+	right.visible = busy or tool_mesh.get_child_count() > 0
+	left.visible = busy
 
 func _restart() -> Tween:
 	if tween:
