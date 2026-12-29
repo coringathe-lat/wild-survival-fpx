@@ -4,7 +4,7 @@ extends Node3D
 # Construções com pré-visualização. Cada uma é montada por peças com textura PBR.
 const NAMES: Dictionary = {
 	"fogueira": "Fogueira", "barraca": "Barraca", "abrigo": "Abrigo", "cama": "Cama",
-	"bau": "Caixa de armazenamento", "bancada": "Bancada de trabalho", "cabana": "Pequena cabana", "armadilha": "Armadilha",
+	"bau": "Caixa de armazenamento", "bancada": "Bancada de trabalho", "cabana": "Pequena cabana", "armadilha": "Armadilha", "radio": "Rádio de resgate",
 }
 
 var world: World
@@ -49,6 +49,18 @@ func make(tipo: String, solid: bool) -> Node3D:
 				var a := i * TAU / 6.0
 				_part(n, Vector3(0.05, 0.55, 0.05), Vector3(cos(a) * 0.35, 0.22, sin(a) * 0.35), wood, Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5))
 			_part(n, Vector3(0.5, 0.04, 0.5), Vector3(0, 0.04, 0), leaf)
+		"radio":
+			_part(n, Vector3(0.9, 0.7, 0.5), Vector3(0, 0.35, 0), wood, Vector3.ZERO, solid)
+			var metal := StandardMaterial3D.new()
+			metal.albedo_color = Color(0.2, 0.25, 0.2)
+			metal.metallic = 0.8
+			metal.roughness = 0.35
+			_part(n, Vector3(0.6, 0.35, 0.35), Vector3(0, 0.88, 0), metal)
+			_part(n, Vector3(0.03, 1.8, 0.03), Vector3(0.22, 1.9, 0), metal)
+			var red := StandardMaterial3D.new()
+			red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			red.albedo_color = Color(1.0, 0.15, 0.1)
+			_part(n, Vector3(0.09, 0.09, 0.09), Vector3(0.22, 2.83, 0), red)
 		"barraca":
 			_part(n, Vector3(0.05, 1.7, 2.3), Vector3(-0.6, 0.65, 0), cloth, Vector3(0, 0, -0.75), solid)
 			_part(n, Vector3(0.05, 1.7, 2.3), Vector3(0.6, 0.65, 0), cloth, Vector3(0, 0, 0.75), solid)

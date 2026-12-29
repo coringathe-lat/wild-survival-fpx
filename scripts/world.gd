@@ -17,6 +17,8 @@ var fires: Array[Node3D] = []
 var terrain_mat: ShaderMaterial
 var foliage_mat: ShaderMaterial
 var chips: CPUParticles3D
+var parts: Dictionary = {}
+const PARTS: Dictionary = {"bateria": CABIN + Vector2(-1.0, 0.0), "antena": CAVE + Vector2(0.0, -2.5), "placa": CAMP + Vector2(0.0, 1.6)}
 var rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
 
@@ -395,6 +397,41 @@ func shake(node: Node3D) -> void:
 	t.tween_property(node, "rotation:z", 0.04, 0.06)
 	t.tween_property(node, "rotation:z", -0.025, 0.08)
 	t.tween_property(node, "rotation:z", 0.0, 0.1)
+
+func add_parts(have: Array) -> void:
+	for id: String in PARTS:
+		if have.has(id):
+			continue
+		var at: Vector2 = PARTS[id]
+		var node := Node3D.new()
+		node.position = Vector3(at.x, height(at.x, at.y) + 0.35, at.y)
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.32, 0.22, 0.24)
+		mi.mesh = box
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Items.DATA[id].cor
+		m.emission_enabled = true
+		m.emission = Items.DATA[id].cor
+		m.emission_energy_multiplier = 1.2
+		mi.material_override = m
+		node.add_child(mi)
+		var light := OmniLight3D.new()
+		light.light_color = Items.DATA[id].cor
+		light.omni_range = 3.0
+		light.position.y = 0.5
+		node.add_child(light)
+		add_child(node)
+		parts[id] = node
+
+func take_part(pos: Vector3) -> String:
+	for id: String in parts:
+		var node := parts[id] as Node3D
+		if node.position.distance_to(pos) < 2.6:
+			node.queue_free()
+			parts.erase(id)
+			return id
+	return ""
 
 func on_path(pos: Vector3) -> bool:
 	return _path_amount(pos.x, pos.z) > 0.4

@@ -110,6 +110,20 @@ static func cricket_stream() -> AudioStreamWAV:
 		data.encode_s16(i * 2, int(sin(TAU * 4200.0 * t) * chirp * 5000.0))
 	return _wav(data, rate, true)
 
+static func howl_stream() -> AudioStreamWAV:
+	var rate := 11025
+	var n := rate * 3
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / rate
+		var freq := 320.0 + 260.0 * minf(t / 0.8, 1.0) - 140.0 * maxf(t - 2.0, 0.0) + sin(TAU * 5.0 * t) * 8.0
+		phase += TAU * freq / rate
+		var env := minf(t / 0.4, 1.0) * clampf((3.0 - t) / 0.8, 0.0, 1.0)
+		data.encode_s16(i * 2, int((sin(phase) + 0.3 * sin(phase * 2.0)) * env * 9000.0))
+	return _wav(data, rate, false)
+
 # música calma do menu: quatro acordes com entrada e saída suaves
 static func music_stream() -> AudioStreamWAV:
 	var rate := 11025

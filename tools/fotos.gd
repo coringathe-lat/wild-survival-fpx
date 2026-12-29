@@ -10,6 +10,8 @@ func _ready() -> void:
 	await _shot("00_menu")
 	main.quality = 2
 	main._start(false)
+	await _shot("00b_historia", 10)
+	main.hud.panel.visible = false
 	await _view("capa", Vector2(-13, -30), 0.3, 9.5, 0)
 	main.hud.visible = false
 	main.player.hands.visible = false
@@ -24,6 +26,12 @@ func _ready() -> void:
 	main.world.add_campfire(Vector3(-35, 0, 29))
 	await _view("07_fogueira_noite", Vector2(-35, 33), 0.0, 22.0, 0)
 	await _view("07b_noite_sem_fogo", Vector2(2, 2), 0.0, 23.0, 0)
+	await _view("07c_lobo", Vector2(2, 2), 0.0, 23.0, 0, 5)
+	var wolf: Node3D = main.predators.wolves[0].node
+	wolf.visible = true
+	wolf.position = Vector3(2, main.world.height(2, -2), -2)
+	await _shot("07c_lobo", 4)
+	await _view("07d_peca_caverna", Vector2(36, -33), 0.0, 14.0, 0)
 	await _view("08_chuva", Vector2(2, 2), 2.5, 13.0, 5)
 	var deer: Node3D = main.animals.list[0].node
 	deer.position = Vector3(2, main.world.height(2, -3), -3)
@@ -44,6 +52,9 @@ func _ready() -> void:
 		main.inv.add(id, 2)
 	main.hud.show_backpack(main.inv)
 	await _shot("10_mochila")
+	main.hud.panel.visible = false
+	main._victory()
+	await _shot("15_vitoria")
 	get_tree().quit()
 
 func _view(file: String, at: Vector2, yaw: float, hour: float, state: int, wait: int = 40) -> void:

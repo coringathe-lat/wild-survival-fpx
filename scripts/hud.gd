@@ -181,9 +181,10 @@ func show_backpack(inv: Inventory) -> void:
 			var u := button("USAR", 20)
 			u.pressed.connect(func() -> void: use_item.emit(id))
 			row.add_child(u)
-		var x := button("DESCARTAR", 20)
-		x.pressed.connect(func() -> void: drop_item.emit(id))
-		row.add_child(x)
+		if not d.get("missao", false):
+			var x := button("DESCARTAR", 20)
+			x.pressed.connect(func() -> void: drop_item.emit(id))
+			row.add_child(x)
 		# arrastar o ícone de um item sobre outro troca a ordem
 		var icon := row.get_child(0) as Control
 		icon.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -252,6 +253,21 @@ func show_map(world: World) -> void:
 	map.target = minimap.target
 	map.picked.connect(func(at: Vector2) -> void: minimap.target = at)
 	list.add_child(map)
+
+func show_note(title: String, text: String) -> void:
+	panel.visible = true
+	release()
+	for c in list.get_children():
+		c.queue_free()
+	_title(title)
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", 28)
+	list.add_child(l)
+	var close := button("CONTINUAR")
+	close.pressed.connect(func() -> void: panel.visible = false)
+	list.add_child(close)
 
 func show_chest(inv: Inventory, stored: Dictionary) -> void:
 	panel.visible = true

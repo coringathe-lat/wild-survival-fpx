@@ -26,9 +26,14 @@ jobs:
       - name: Baixar texturas e modelos
         continue-on-error: true   # sem download, o jogo usa as texturas do projeto
         run: python3 tools/fetch_assets.py
+      - name: Manter a mesma chave de assinatura entre versões
+        uses: actions/cache@v4
+        with:
+          path: ~/debug.keystore
+          key: chave-de-teste-v1
       - name: Configurar Android
         run: |
-          keytool -genkeypair -keystore $HOME/debug.keystore -storepass android -keypass android \
+          [ -f $HOME/debug.keystore ] || keytool -genkeypair -keystore $HOME/debug.keystore -storepass android -keypass android \
             -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.8.tres <<EOF
@@ -63,6 +68,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.8-${{ github.run_number }}" build/wild-survival-fpx.apk \
-            --title "WILD SURVIVAL FPX 0.8 (teste ${{ github.run_number }})" \
+          gh release create "v0.9-${{ github.run_number }}" build/wild-survival-fpx.apk \
+            --title "WILD SURVIVAL FPX 0.9 (teste ${{ github.run_number }})" \
             --notes "APK de teste para Android 64 bits." --latest

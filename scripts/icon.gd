@@ -32,6 +32,9 @@ func _draw() -> void:
 		"carne", "carne_assada":
 			draw_circle(Vector2(24, 30), 15.0, c)
 			draw_line(Vector2(34, 22), Vector2(48, 10), Color(0.9, 0.86, 0.75), 6.0)
+		"lanca":
+			draw_line(Vector2(8, 50), Vector2(40, 16), Color(0.55, 0.38, 0.2), 4.0)
+			draw_colored_polygon(PackedVector2Array([Vector2(36, 12), Vector2(52, 4), Vector2(44, 20)]), c)
 		"vara":
 			draw_line(Vector2(8, 48), Vector2(44, 8), c, 4.0)
 			draw_line(Vector2(44, 8), Vector2(46, 40), Color(0.8, 0.8, 0.8), 1.5)

@@ -78,9 +78,11 @@ func _body(tipo: String, s: float, color: Color) -> Node3D:
 			wing.size = Vector3(s * 1.2, s * 0.05, s * 0.45)
 			_part(pivot, wing, color, Vector3(side * s * 0.7, 0, 0))
 		return root
-	var legs := s * 0.65 if tipo == "veado" else s * 0.35
+	var legs := s * 0.65 if tipo == "veado" or tipo == "lobo" else s * 0.35
 	_part(root, _capsule(s * 0.27, s * 1.15), color, Vector3(0, legs + s * 0.2, 0), Vector3(PI / 2.0, 0, 0))
 	var neck_up := s * 0.75 if tipo == "veado" else s * 0.4
+	if tipo == "lobo":
+		neck_up = s * 0.45
 	_part(root, _capsule(s * 0.11, s * 0.6), color, Vector3(0, legs + s * 0.45, -s * 0.52), Vector3(-0.6, 0, 0))
 	_part(root, _capsule(s * 0.14, s * 0.42), color.lightened(0.05), Vector3(0, legs + neck_up, -s * 0.72), Vector3(PI / 2.0, 0, 0))
 	for side: float in [-1.0, 1.0]:
@@ -94,7 +96,7 @@ func _body(tipo: String, s: float, color: Color) -> Node3D:
 		pivot.position = Vector3((-1.0 if i % 2 == 0 else 1.0) * s * 0.17, legs, (-1.0 if i < 2 else 1.0) * s * 0.35)
 		root.add_child(pivot)
 		_part(pivot, _capsule(s * 0.06, legs), color.darkened(0.15), Vector3(0, -legs * 0.5, 0))
-	var tail := s * 0.7 if tipo == "esquilo" else s * 0.22
+	var tail := s * 0.7 if tipo == "esquilo" or tipo == "lobo" else s * 0.22
 	_part(root, _capsule(s * 0.09, tail), color.lightened(0.25), Vector3(0, legs + s * 0.4, s * 0.6), Vector3(0.6, 0, 0))
 	return root
 

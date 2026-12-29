@@ -1,4 +1,4 @@
-# WILD SURVIVAL FPX (versão 0.8)
+# WILD SURVIVAL FPX (versão 0.9)
 
 ## Gerar o APK (grátis, pelo GitHub)
 1. Crie um repositório no github.com (pode ser privado).
@@ -29,6 +29,10 @@ ferimento por queda e bandagem, armadilha e carne, tela inicial nova.
 ## Novidades da 0.8
 Música no menu, grilos à noite, trovão, sons de coleta, fabricação e comida; cachoeira nova,
 telhado da cabana e paisagem na tela inicial.
+
+## História (0.9)
+Ache as 3 peças do rádio (cabana, caverna, acampamento), monte o rádio e use AÇÃO nele. O resgate
+chega às 7h do dia seguinte. Lobos aparecem à noite: fogo, abrigo ou lança.
 
 ## Controles
 No computador: WASD anda, setas olham, E ação, espaço pula, Tab mochila, Enter constrói, R gira, Esc pausa.
