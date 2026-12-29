@@ -1,0 +1,35 @@
+name: Fotos do jogo
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  fotos:
+    runs-on: ubuntu-latest
+    env:
+      GODOT: "4.8-stable"
+      ASSET_RES: "1k"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Godot e tela virtual
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb libgl1-mesa-dri
+          wget -q https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip
+          unzip -q Godot_v${GODOT}_linux.x86_64.zip && sudo mv Godot_v${GODOT}_linux.x86_64 /usr/local/bin/godot
+          rm *.zip
+      - name: Baixar texturas e modelos
+        continue-on-error: true
+        run: python3 tools/fetch_assets.py
+      - name: Tirar fotos
+        run: |
+          godot --headless --path . --import
+          timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 res://tools/fotos.tscn 2>&1 | tee fotos.log
+      - name: Guardar as fotos no ramo "telas"
+        if: always()
+        run: |
+          mkdir -p /tmp/telas && cp shots/*.png fotos.log /tmp/telas/ || true
+          cd /tmp/telas && git init -q -b telas && git add -A
+          git -c user.name=fotos -c user.email=fotos@users.noreply.github.com commit -qm "fotos de ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" telas

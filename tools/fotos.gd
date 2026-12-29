@@ -1,0 +1,49 @@
+extends Node
+# Abre o jogo, percorre os locais e salva uma foto de cada um em shots/.
+
+var main: Node
+
+func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute("res://shots")
+	main = (load("res://main.tscn") as PackedScene).instantiate()
+	add_child(main)
+	await _shot("00_menu")
+	main.quality = 2
+	main._start(false)
+	await _view("01_inicio", Vector2(2, 2), 0.0, 9.0, 0)
+	await _view("02_floresta", Vector2(-4, -12), 0.8, 12.0, 0)
+	await _view("03_lago", Vector2(22, 36), 0.0, 16.0, 0)
+	await _view("04_cachoeira", Vector2(-18, -30), 0.0, 11.0, 0)
+	await _view("05_caverna", Vector2(36, -24), 0.0, 14.0, 1)
+	await _view("06_cabana", Vector2(-30, -20), 0.75, 17.0, 0)
+	main.world.add_campfire(Vector3(-35, 0, 29))
+	await _view("07_fogueira_noite", Vector2(-35, 33), 0.0, 22.0, 0)
+	await _view("08_chuva", Vector2(2, 2), 2.5, 13.0, 5)
+	var deer: Node3D = main.animals.list[0].node
+	deer.position = Vector3(2, main.world.height(2, -3), -3)
+	await _view("09_veado", Vector2(2, 2), 0.0, 10.0, 0, 3)
+	for id: String in Items.DATA:
+		main.inv.add(id, 2)
+	main.hud.show_backpack(main.inv)
+	await _shot("10_mochila")
+	get_tree().quit()
+
+func _view(file: String, at: Vector2, yaw: float, hour: float, state: int, wait: int = 40) -> void:
+	var p: Node3D = main.player
+	p.position = Vector3(at.x, main.world.height(at.x, at.y) + 0.2, at.y)
+	p.rotation.y = yaw
+	main.weather.hora = hour
+	main.weather.estado = state
+	main.weather.timer = 999.0
+	var s: Dictionary = Weather.STATES[state]
+	main.weather.chuva = s.chuva
+	main.weather.nuvem = s.nuvem
+	main.weather.env.fog_density = s.nevoa
+	await _shot(file, wait)
+
+func _shot(file: String, wait: int = 40) -> void:
+	for i in wait:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("res://shots/%s.png" % file)
+	print("foto ", file)
