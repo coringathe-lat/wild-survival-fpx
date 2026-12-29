@@ -86,7 +86,7 @@ func tick(delta: float, focus: Vector3, world: World, sfx: Sfx) -> void:
 	if estado == 6 and randf() < delta * 0.12:
 		flash = 1.0
 	flash = maxf(flash - delta * 5.0, 0.0)
-	sun.light_energy = (0.12 if moon else 1.0 * day) * (1.0 - nuvem * 0.7) + flash * 3.0
+	sun.light_energy = (0.45 if moon else 1.0 * day) * (1.0 - nuvem * 0.7) + flash * 3.0
 	var warm := Color(1.0, 0.62, 0.35).lerp(Color(1.0, 0.95, 0.88), clampf(sin(angle) * 2.0, 0.0, 1.0))
 	sun.light_color = Color(0.45, 0.55, 0.85) if moon else warm
 	var top := Color(0.01, 0.015, 0.045).lerp(Color(0.14, 0.32, 0.66), day)
@@ -97,7 +97,10 @@ func tick(delta: float, focus: Vector3, world: World, sfx: Sfx) -> void:
 	sky.ground_horizon_color = sky.sky_horizon_color
 	sky.ground_bottom_color = sky.sky_horizon_color * 0.4
 	env.fog_light_color = sky.sky_horizon_color
-	env.ambient_light_energy = 0.45 + day * 0.3
+	env.ambient_light_energy = 0.75
+	env.ambient_light_color = Color(0.3, 0.4, 0.65)
+	# à noite, luz azulada de lua em vez do céu quase preto
+	env.ambient_light_sky_contribution = day
 
 	rain.position = focus + Vector3(0, 9, 0)
 	rain.emitting = chuva > 0.05

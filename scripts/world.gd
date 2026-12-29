@@ -517,22 +517,39 @@ func _solid_box(size: Vector3, pos: Vector3, mat: Material, turn: float = 0.0) -
 	body.add_child(cs)
 	add_child(body)
 
+# tora redonda deitada no eixo mais longo de "size", com colisão em caixa
+func _log(size: Vector3, pos: Vector3, mat: Material) -> void:
+	_solid_box(size, pos, mat)
+	var body := get_child(get_child_count() - 1)
+	var mi := body.get_child(0) as MeshInstance3D
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = size.y * 0.55
+	cyl.bottom_radius = size.y * 0.55
+	cyl.height = maxf(size.x, size.z) + 0.3
+	cyl.radial_segments = 12
+	mi.mesh = cyl
+	if size.x > size.z:
+		mi.rotation.z = PI / 2.0
+	else:
+		mi.rotation.x = PI / 2.0
+
 func _boulder(pos: Vector3, size: float, index: int) -> void:
 	_place(model("rock", index, size, Color(0.3, 0.3, 0.29)), pos)
 
 func _landmarks() -> void:
-	var wood := pbr("oldwood", Color(0.25, 0.18, 0.11), 0.7)
+	var wood := pbr("wood", Color(0.25, 0.18, 0.11), 0.6)
+	wood.albedo_color = Color(0.68, 0.6, 0.52)
 	var rock := pbr("cave", Color(0.2, 0.2, 0.2), 0.4)
 	# cabana abandonada: paredes falhadas e telhado caído de um lado
 	var c := Vector3(CABIN.x, height(CABIN.x, CABIN.y), CABIN.y)
 	for i in 9:
 		var y := 0.15 + i * 0.3
-		_solid_box(Vector3(5.0, 0.27, 0.25), c + Vector3(0, y, -2.5), wood)
-		_solid_box(Vector3(0.25, 0.27, 5.0), c + Vector3(-2.5, y, 0), wood)
+		_log(Vector3(5.0, 0.27, 0.25), c + Vector3(0, y, -2.5), wood)
+		_log(Vector3(0.25, 0.27, 5.0), c + Vector3(-2.5, y, 0), wood)
 		if i < 5:
-			_solid_box(Vector3(0.25, 0.27, 5.0), c + Vector3(2.5, y, 0), wood)
-		_solid_box(Vector3(1.6, 0.27, 0.25), c + Vector3(-1.7, y, 2.5), wood)
-		_solid_box(Vector3(1.6, 0.27, 0.25), c + Vector3(1.7, y, 2.5), wood)
+			_log(Vector3(0.25, 0.27, 5.0), c + Vector3(2.5, y, 0), wood)
+		_log(Vector3(1.6, 0.27, 0.25), c + Vector3(-1.7, y, 2.5), wood)
+		_log(Vector3(1.6, 0.27, 0.25), c + Vector3(1.7, y, 2.5), wood)
 	_solid_box(Vector3(3.2, 0.15, 5.6), c + Vector3(-1.3, 3.2, 0), wood)
 	_solid_box(Vector3(1.8, 0.75, 0.9), c + Vector3(-1.2, 0.4, -1.6), wood, 0.2)
 	# caverna: paredes e teto de pedra com entrada voltada para +Z
@@ -555,6 +572,9 @@ func _landmarks() -> void:
 		_boulder(k + Vector3(-4.0 + i * 2.0, 1.0, -5.6), 4.6, i + 3)
 		for j in 3:
 			_boulder(k + Vector3(-3.6 + i * 1.8, 4.5, -3.0 + j * 2.6), 3.2, i + j)
+	for side: float in [-1.0, 1.0]:
+		for i in 4:
+			_boulder(k + Vector3(side * (4.3 - i * 0.25), -0.4 + i * 1.15, 4.3), 2.7 - i * 0.2, i * 2 + 1)
 	# acampamentos antigos
 	for site: Vector2 in [CAMP, CABIN + Vector2(8, 6)]:
 		var b := Vector3(site.x, height(site.x, site.y), site.y)

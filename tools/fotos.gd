@@ -18,6 +18,7 @@ func _ready() -> void:
 	await _view("06_cabana", Vector2(-37, -19), 0.1, 16.0, 0)
 	main.world.add_campfire(Vector3(-35, 0, 29))
 	await _view("07_fogueira_noite", Vector2(-35, 33), 0.0, 22.0, 0)
+	await _view("07b_noite_sem_fogo", Vector2(2, 2), 0.0, 23.0, 0)
 	await _view("08_chuva", Vector2(2, 2), 2.5, 13.0, 5)
 	var deer: Node3D = main.animals.list[0].node
 	deer.position = Vector3(2, main.world.height(2, -3), -3)

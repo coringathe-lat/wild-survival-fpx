@@ -1,4 +1,4 @@
-# WILD SURVIVAL FPX (versão 0.5)
+# WILD SURVIVAL FPX (versão 0.6)
 
 ## Gerar o APK (grátis, pelo GitHub)
 1. Crie um repositório no github.com (pode ser privado).
@@ -17,6 +17,10 @@ A pasta `models/` tem 6 árvores com galhos e 8 rochas em OBJ. A pasta `textures
 com transparência, gerados por código. Na geração do APK, texturas fotográficas da Poly Haven substituem
 algumas delas. No GitHub pelo navegador, envie `textures/` em partes (cada envio aceita até 100 arquivos
 de até 25 MB).
+
+## Novidades da 0.6
+Pesca (fabrique a vara e toque AÇÃO perto da água, sem cantil vazio na mochila), botão MAPA,
+visual e noite corrigidos. O workflow "Fotos do jogo" guarda capturas das cenas no ramo `telas`.
 
 ## Controles
 No computador: WASD anda, setas olham, E ação, espaço pula, Tab mochila, Enter constrói, R gira, Esc pausa.
